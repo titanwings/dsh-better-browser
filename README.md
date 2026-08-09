@@ -46,15 +46,18 @@
 ## 前置依赖(必装!)
 
 本插件只是适配层,**不装下面的东西,浏览器控制不成立**。必须单独安装
-Kimi WebBridge(月之暗面的独立产品,本插件不含其任何代码):
+Kimi WebBridge(月之暗面的独立产品,本插件不含其任何代码)。安装与浏览器
+扩展的完整配置步骤见 Kimi 官方页面:
+[功能页](https://www.kimi.com/zh-cn/features/webbridge) /
+[帮助中心](https://www.kimi.com/zh-cn/help/kimi-webbridge/kimi-webbridge-introduction)。
+摘要如下:
 
 ```bash
+# 1. 安装守护进程:
 curl -fsSL https://cdn.kimi.com/webbridge/install.sh | bash
-```
 
-然后安装 Kimi WebBridge 浏览器扩展并连接守护进程,检查就绪:
-
-```bash
+# 2. 安装 Kimi WebBridge 浏览器扩展并连接守护进程(Chrome 应用商店搜索
+#    "Kimi WebBridge"),然后检查就绪:
 kimi-webbridge status   # 期望看到 "extension_connected": true
 ```
 

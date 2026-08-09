@@ -50,16 +50,18 @@ payload is folded into a compact one-line `summary` plus the raw `detail`.
 
 This plugin is an adapter — **without the pieces below, browser control does
 not work**. You must install Kimi WebBridge separately (an independent product
-by Moonshot AI; this plugin contains none of its code):
+by Moonshot AI; this plugin contains none of its code). Full install and
+browser-extension setup instructions live on Kimi's official pages:
+[feature page](https://www.kimi.com/features/webbridge) /
+[help center](https://www.kimi.com/help/kimi-webbridge/kimi-webbridge-introduction).
+In short:
 
 ```bash
+# 1. Install the daemon:
 curl -fsSL https://cdn.kimi.com/webbridge/install.sh | bash
-```
 
-Then install the Kimi WebBridge browser extension and let it connect to the
-daemon. Check readiness:
-
-```bash
+# 2. Install the Kimi WebBridge browser extension and let it connect to the
+#    daemon (search "Kimi WebBridge" in the Chrome Web Store), then check:
 kimi-webbridge status   # expect "extension_connected": true
 ```
 
