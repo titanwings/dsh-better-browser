@@ -1,0 +1,152 @@
+# @dsh-external/dsh-webbridge
+
+> A DeepSeek Harness (DSH) host plugin that lets the model drive your **REAL
+> browser** through Kimi WebBridge — navigate, snapshot, click, fill,
+> evaluate, screenshot, inspect network, and manage tabs.
+
+[English](README.md) | [中文](README.zh.md)
+
+## What is this
+
+`dsh-webbridge` is a host plugin for [DeepSeek Harness](https://github.com/deepseek-ai)
+(DSH). It bridges Kimi WebBridge's local daemon into eleven `webbridge_*` model
+tools, so the model can operate **the user's own browser** — logins, cookies,
+and already-open tabs included — instead of a headless one. Browser state stays
+in the user's browser and never enters the model request.
+
+It ships **no browser-driving code of its own**: the real work is done by the
+Kimi WebBridge daemon and browser extension. This plugin only translates that
+capability into model-facing tools on the DSH side.
+
+## How it works
+
+```
+model ── webbridge_* tools ──▶ dsh-webbridge plugin
+                                   │ POST /command
+                                   ▼
+                         kimi-webbridge daemon (127.0.0.1:10086)
+                                   │
+                                   ▼
+                         WebBridge browser extension
+                                   │
+                                   ▼
+                         user's REAL browser (with logins)
+```
+
+Every tool call is one HTTP round-trip to the local daemon. The returned
+payload is folded into a compact one-line `summary` plus the raw `detail`.
+
+## Features
+
+- **Real browser, not headless**: logins, cookies, and live sessions preserved
+- **Eleven model tools**: navigate / find_tab / snapshot / click / fill /
+  evaluate / screenshot / list_tabs / network / close_tab / close_session
+- **One task = one tab group**: a `session` name groups tabs, keeping tasks
+  cleanly isolated
+- **Local-first**: the daemon runs on your machine; browser state never leaves it
+- **No KV-cache burden**: browser state lives outside the model request
+
+## Prerequisites (required!)
+
+This plugin is an adapter — **without the pieces below, browser control does
+not work**. You must install Kimi WebBridge separately (an independent product
+by Moonshot AI; this plugin contains none of its code):
+
+```bash
+curl -fsSL https://cdn.kimi.com/webbridge/install.sh | bash
+```
+
+Then install the Kimi WebBridge browser extension and let it connect to the
+daemon. Check readiness:
+
+```bash
+kimi-webbridge status   # expect "extension_connected": true
+```
+
+If the daemon is not running, tools fail loud with a `daemon_unreachable`
+error that tells you to run `~/.kimi-webbridge/bin/kimi-webbridge start`.
+
+## Install
+
+```bash
+# Add to the official web profile (pin to a tag/commit for stability):
+dsh plugin --profile web add github:dsh-external/dsh-webbridge
+```
+
+Restart `dsh web` afterwards (production mode has no hot reload — a restart is
+required), refresh the page, and the `webbridge_*` tools become available to
+the model.
+
+## Model experience
+
+### Tools
+
+| Tool | Purpose |
+|------|---------|
+| `webbridge_navigate` | Open a URL (new tab or current), set the tab group label |
+| `webbridge_find_tab` | Re-select a tab this task opened, or borrow the user's active tab |
+| `webbridge_snapshot` | Read the page's accessibility tree (text + `@e` refs) |
+| `webbridge_click` | Click an element by `@e` ref or CSS selector |
+| `webbridge_fill` | Type into inputs / textareas / contenteditable editors |
+| `webbridge_evaluate` | Run JS in the page (async supported) |
+| `webbridge_screenshot` | Capture the page or one element to a file path |
+| `webbridge_list_tabs` | List the tabs opened in the session |
+| `webbridge_network` | Inspect network activity (start/stop/list/detail) |
+| `webbridge_close_tab` | Close the current tab of the session |
+| `webbridge_close_session` | Close ALL tabs of the session (clears the tab group) |
+
+### Session and closing rules (model contract)
+
+These rules come from the upstream Kimi WebBridge skill and are part of the
+model contract:
+
+- **One task = one session = one tab group.** Pick a `session` name at the
+  task's start and keep it on EVERY call — never switch mid-task.
+- **Name it after the task**, not the site (`camping-research`, not
+  `kimi.com`).
+- **`group_title`** is the human-readable group label, set on the FIRST
+  `navigate` of the task, written in the user's language.
+- **Closing is always user-initiated.** Call `webbridge_close_session` ONLY
+  when the user explicitly asks to close/clear the tabs; never close tabs
+  automatically at the end of a task.
+
+## Configuration
+
+The daemon address defaults to `http://127.0.0.1:10086`. The plugin accepts no
+configuration today; the `baseUrl` seam exists for tests.
+
+## Known limitations
+
+- **`event.isTrusted`** — sites that strictly check trusted input (some banking
+  portals, captchas) ignore synthetic `click`/`fill`; the daemon's `cdp`
+  escape hatch is not exposed as a tool yet
+- **Cross-origin iframes** — snapshot/click/fill/evaluate operate on the top
+  frame only
+- **Screenshots** — the daemon writes to a temp path and returns the path; the
+  model must use a Read tool to view the image
+- **Daemon lifecycle** — tab groups are maintained by the daemon; restarting
+  the daemon clears them
+
+## Development
+
+```bash
+pnpm install
+pnpm --filter @deepseek-ai/dsh-webbridge exec tsc -b    # compile to lib/types
+pnpm --filter @deepseek-ai/dsh-webbridge exec tsdown    # bundle lib/index.js
+pnpm --filter @deepseek-ai/dsh-webbridge test           # vitest
+```
+
+Unit tests run against a mock HTTP daemon — no real Kimi install needed; set
+`KIMI_WEBBRIDGE_IT=1` to run the integration tests against a live daemon.
+
+## Acknowledgements & trademarks
+
+This plugin's protocol layer is compatible with
+[Kimi WebBridge](https://www.kimi.com/). Kimi WebBridge is a product and
+trademark of Moonshot AI; its daemon, browser extension, and their code belong
+to Moonshot AI and must be installed and used under Kimi's own terms. This
+plugin is an HTTP-protocol adapter only and contains none of that code.
+
+## License
+
+BSD-3-Clause. See [LICENSE](LICENSE).
