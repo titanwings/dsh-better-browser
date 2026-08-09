@@ -65,7 +65,7 @@ kimi-webbridge status   # 期望看到 "extension_connected": true
 
 ```bash
 # 装进官方 web profile(建议 pin 到 tag/commit 保证稳定):
-dsh plugin --profile web add github:dsh-external/dsh-webbridge
+dsh plugin --profile web add github:dsh-external/dsh-webbridge#v0.0.1
 ```
 
 本包声明了 `dsh.bundle`,`dsh plugin add` 会把它追加为 profile 的 bundle
