@@ -8,7 +8,7 @@
 ## 这是什么
 
 `dsh-webbridge` 是 [DeepSeek Harness](https://github.com/deepseek-ai)(DSH)
-的宿主插件。它把 Kimi WebBridge 的本地守护进程桥接成 11 个 `webbridge_*`
+的宿主插件。它把 Kimi WebBridge 的本地守护进程桥接成 13 个 `webbridge_*`
 模型工具,让模型可以操作**用户自己的浏览器**——登录态、Cookie、已打开的
 标签页全保留——而不是无头浏览器。浏览器状态留在用户浏览器里,绝不进入
 模型请求。
@@ -37,8 +37,9 @@
 ## 特性
 
 - **真实浏览器,不是无头浏览器**:登录态、Cookie、活动会话全保留
-- **11 个模型工具**:navigate / find_tab / snapshot / click / fill /
-  evaluate / screenshot / list_tabs / network / close_tab / close_session
+- **13 个模型工具**:navigate / find_tab / snapshot / click / fill /
+  evaluate / screenshot / list_tabs / network / upload / save_as_pdf /
+  close_tab / close_session
 - **一个任务 = 一个标签组**:`session` 名分组标签页,任务之间干净隔离
 - **本地优先**:守护进程跑在本机,浏览器状态不出你的机器
 - **无 KV Cache 负担**:浏览器状态存在于模型请求之外
@@ -68,7 +69,7 @@ kimi-webbridge status   # 期望看到 "extension_connected": true
 
 ```bash
 # 装进官方 web profile(建议 pin 到 tag/commit 保证稳定):
-dsh plugin --profile web add github:dsh-external/dsh-webbridge#v0.1.0
+dsh plugin --profile web add github:dsh-external/dsh-webbridge#v0.2.0
 ```
 
 本包声明了 `dsh.bundle`,`dsh plugin add` 会把它追加为 profile 的 bundle
@@ -97,6 +98,8 @@ DSH 官方的 `dsh-web-app` bundle 也内置了同名插件(`@deepseek-ai/dsh-we
 | `webbridge_screenshot` | 截取页面或单个元素,输出到文件路径 |
 | `webbridge_list_tabs` | 列出会话中打开的标签页 |
 | `webbridge_network` | 检查网络活动(start/stop/list/detail) |
+| `webbridge_upload` | 通过文件输入上传本地文件(selector + 路径列表) |
+| `webbridge_save_as_pdf` | 把当前页面渲染成 PDF(保存到 /tmp/kimi-webbridge-pdfs/) |
 | `webbridge_close_tab` | 关闭会话的当前标签页 |
 | `webbridge_close_session` | 关闭会话的所有标签页(清空整个标签组) |
 
@@ -111,6 +114,11 @@ DSH 官方的 `dsh-web-app` bundle 也内置了同名插件(`@deepseek-ai/dsh-we
   时设置,用用户的语言书写。
 - **关闭永远是用户发起的。** 仅在用户明确要求关闭/清理标签时调用
   `webbridge_close_session`;任务结束绝不自动关闭。
+- **浏览器动作绝不并行。** 所有 `webbridge_*` 工具显式声明为排他调度
+  (isConcurrencySafe=false)——同一会话的标签页是共享可变状态,读操作也
+  不能与在途动作交错;模型按顺序执行即可。
+- **超时预算可配。** 每个工具携带 `timeoutMs`(默认 30000),组合里启用
+  `dsh-timeout-policy` 时由它强制执行;守护进程往返另有同样的超时上限。
 
 ## 配置
 
@@ -158,7 +166,7 @@ pnpm check                       # typecheck + test + build 一条龙
 
 - `tests/client.spec.ts` —— 守护进程客户端：成功、拒答、HTTP 错误、非 JSON
   响应、超时、配置校验（mock HTTP 守护进程，无需真装 Kimi）
-- `tests/tools.spec.ts` —— 全部 11 个模型工具的参数转发、必填校验、
+- `tests/tools.spec.ts` —— 全部 13 个模型工具的参数转发、必填校验、
   输出折叠与展示
 - `tests/plugin.spec.ts` —— 真实 Cordis 上下文挂载、HMR 安全卸载、
   config 接线与响亮失败

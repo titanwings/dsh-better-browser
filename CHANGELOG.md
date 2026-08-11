@@ -3,7 +3,28 @@
 All notable changes to `@dsh-external/dsh-webbridge` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.0] - 2026-08-11
+
+### Added
+
+- Two new model tools completing the daemon protocol surface: `webbridge_upload`
+  (file input upload) and `webbridge_save_as_pdf` (page → PDF under
+  `/tmp/kimi-webbridge-pdfs/`) — thirteen tools total.
+- Cooperative timeout wiring: every tool now carries `ToolDefinition.timeoutMs`
+  (configurable via plugin `timeoutMs`, default 30000) so
+  `@deepseek-ai/dsh-timeout-policy` enforces the budget when present in the
+  composition.
+- Explicit exclusive scheduling on every tool (`isConcurrencySafe: false`):
+  browser sessions are shared mutable state, so even reads never interleave
+  with in-flight actions.
+
+### Changed
+
+- `pnpm check` order is now typecheck → build → test → lint, so the real
+  Loader smoke always runs against a freshly built bundle.
+
 ## [0.1.0] - 2026-08-11
+
 
 ### Added
 

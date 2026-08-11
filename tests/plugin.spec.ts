@@ -94,9 +94,11 @@ describe('dsh-webbridge plugin', () => {
     })
   })
 
-  it('accepts a custom timeoutMs through the config', async () => {
+  it('accepts a custom timeoutMs through the config and wires it onto every tool', async () => {
     const { ctx } = await makeHarness({ baseUrl, timeoutMs: 1234 })
-    expect(ctx.tools.schemas().length).toBeGreaterThan(0)
+    for (const name of WEBBRIDGE_TOOL_NAMES) {
+      expect(ctx.tools.get(name)?.timeoutMs).toBe(1234)
+    }
   })
 
   it('fails loud on a malformed baseUrl at mount time', async () => {

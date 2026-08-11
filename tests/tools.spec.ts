@@ -64,7 +64,7 @@ function tools() {
 }
 
 describe('webbridge tools', () => {
-  it('registers the canonical eleven tools in a stable order', () => {
+  it('registers the canonical thirteen tools in a stable order', () => {
     const registered = Object.values(tools()).map(tool => tool.name)
     expect(registered).toEqual([...WEBBRIDGE_TOOL_NAMES])
   })
@@ -74,6 +74,18 @@ describe('webbridge tools', () => {
       expect(tool.parameters).toBeDefined()
       expect(tool.output.schema).toBeDefined()
       expect(typeof tool.execute).toBe('function')
+    }
+  })
+
+  it('every tool wires the cooperative timeout budget and schedules exclusively', () => {
+    const defaulted = webbridgeTools({ baseUrl })
+    for (const tool of Object.values(defaulted)) {
+      expect(tool.timeoutMs).toBe(30_000)
+      expect(tool.isConcurrencySafe?.({})).toBe(false)
+    }
+    const custom = webbridgeTools({ baseUrl, timeoutMs: 7_500 })
+    for (const tool of Object.values(custom)) {
+      expect(tool.timeoutMs).toBe(7_500)
     }
   })
 
@@ -95,9 +107,11 @@ describe('webbridge tools', () => {
               ? { selector: '@e1', value: 'x' }
               : names[index] === 'webbridge_evaluate'
                 ? { code: '1' }
-                : names[index] === 'webbridge_screenshot'
-                  ? {}
-                  : {}
+                : names[index] === 'webbridge_upload'
+                  ? { selector: '@e1', files: ['/tmp/a.txt'] }
+                  : names[index] === 'webbridge_screenshot' || names[index] === 'webbridge_save_as_pdf'
+                    ? {}
+                    : {}
       await expect(tool.execute(args, execStub(tool.name, args))).rejects.toMatchObject({
         name: 'ToolArgsError',
       })
@@ -211,6 +225,37 @@ describe('webbridge tools', () => {
     expect(lastBody).toEqual({ action: 'close_tab', args: {}, session: 's' })
     await tools().closeSession.execute({ session: 's' }, execStub('webbridge_close_session'))
     expect(lastBody).toEqual({ action: 'close_session', args: {}, session: 's' })
+  })
+
+  it('upload forwards the selector and file paths', async () => {
+    await startFakeDaemon()
+    respondWith = { ok: true, data: { success: true, fileCount: 2 } }
+    const value = (await tools().upload.execute(
+      { selector: 'input[type=file]', files: ['/tmp/a.pdf', '/tmp/b.png'], session: 's' },
+      execStub('webbridge_upload'),
+    )) as WebBridgeToolResult
+    expect(value.ok).toBe(true)
+    expect(lastBody?.args).toEqual({ selector: 'input[type=file]', files: ['/tmp/a.pdf', '/tmp/b.png'] })
+  })
+
+  it('upload rejects a missing files array', async () => {
+    await expect(
+      tools().upload.execute({ selector: 'input[type=file]', session: 's' }, execStub('webbridge_upload')),
+    ).rejects.toMatchObject({ name: 'ToolArgsError' })
+  })
+
+  it('save_as_pdf forwards optional print options and omits absent ones', async () => {
+    await startFakeDaemon()
+    respondWith = { ok: true, data: { success: true, path: '/tmp/kimi-webbridge-pdfs/report.pdf', sizeBytes: 1234 } }
+    const value = (await tools().saveAsPdf.execute(
+      { paper_format: 'a4', landscape: true, file_name: 'report', session: 's' },
+      execStub('webbridge_save_as_pdf'),
+    )) as WebBridgeToolResult
+    expect(value.ok).toBe(true)
+    expect(lastBody?.args).toEqual({ paper_format: 'a4', landscape: true, file_name: 'report' })
+    respondWith = { ok: true, data: { success: true, path: '/tmp/kimi-webbridge-pdfs/page.pdf' } }
+    await tools().saveAsPdf.execute({ session: 's' }, execStub('webbridge_save_as_pdf'))
+    expect(lastBody?.args).toEqual({})
   })
 
   it('daemon rejections surface as WebBridgeError with the daemon code', async () => {

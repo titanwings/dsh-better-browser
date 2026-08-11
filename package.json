@@ -1,6 +1,6 @@
 {
   "name": "@dsh-external/dsh-webbridge",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Kimi WebBridge host plugin for DeepSeek Harness: model tools that drive the user's REAL browser (navigate, snapshot, click, fill, evaluate, screenshot, network inspection, tab management) through the local kimi-webbridge daemon",
   "type": "module",
   "main": "./lib/index.js",
@@ -47,7 +47,7 @@
     "typecheck": "node scripts/dev-env.mjs && tsc -p tsconfig.test.json",
     "test": "node scripts/dev-env.mjs && vitest run",
     "test:watch": "node scripts/dev-env.mjs && vitest",
-    "check": "npm run typecheck && npm test && npm run build"
+    "check": "npm run typecheck && npm run build && npm test && oxlint ."
   },
   "engines": {
     "node": "^22.19.0 || >=24.0.0"

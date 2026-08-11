@@ -9,7 +9,7 @@
 ## What is this
 
 `dsh-webbridge` is a host plugin for [DeepSeek Harness](https://github.com/deepseek-ai)
-(DSH). It bridges Kimi WebBridge's local daemon into eleven `webbridge_*` model
+(DSH). It bridges Kimi WebBridge's local daemon into thirteen `webbridge_*` model
 tools, so the model can operate **the user's own browser** — logins, cookies,
 and already-open tabs included — instead of a headless one. Browser state stays
 in the user's browser and never enters the model request.
@@ -39,8 +39,9 @@ payload is folded into a compact one-line `summary` plus the raw `detail`.
 ## Features
 
 - **Real browser, not headless**: logins, cookies, and live sessions preserved
-- **Eleven model tools**: navigate / find_tab / snapshot / click / fill /
-  evaluate / screenshot / list_tabs / network / close_tab / close_session
+- **Thirteen model tools**: navigate / find_tab / snapshot / click / fill /
+  evaluate / screenshot / list_tabs / network / upload / save_as_pdf /
+  close_tab / close_session
 - **One task = one tab group**: a `session` name groups tabs, keeping tasks
   cleanly isolated
 - **Local-first**: the daemon runs on your machine; browser state never leaves it
@@ -72,7 +73,7 @@ error that tells you to run `~/.kimi-webbridge/bin/kimi-webbridge start`.
 
 ```bash
 # Add to the official web profile (pin to a tag/commit for stability):
-dsh plugin --profile web add github:dsh-external/dsh-webbridge#v0.1.0
+dsh plugin --profile web add github:dsh-external/dsh-webbridge#v0.2.0
 ```
 
 This package declares `dsh.bundle`, so `dsh plugin add` appends it as a
@@ -106,6 +107,8 @@ who maintains the package.
 | `webbridge_screenshot` | Capture the page or one element to a file path |
 | `webbridge_list_tabs` | List the tabs opened in the session |
 | `webbridge_network` | Inspect network activity (start/stop/list/detail) |
+| `webbridge_upload` | Upload local files through a file input (selector + paths) |
+| `webbridge_save_as_pdf` | Render the current page to a PDF (saved under /tmp/kimi-webbridge-pdfs/) |
 | `webbridge_close_tab` | Close the current tab of the session |
 | `webbridge_close_session` | Close ALL tabs of the session (clears the tab group) |
 
@@ -120,6 +123,13 @@ model contract:
   `kimi.com`).
 - **`group_title`** is the human-readable group label, set on the FIRST
   `navigate` of the task, written in the user's language.
+- **Browser actions never run in parallel.** Every `webbridge_*` tool
+  declares exclusive scheduling (`isConcurrencySafe=false`): tabs of one
+  session are shared mutable state, so even a read must not interleave with
+  an in-flight action — the model sequences calls in order.
+- **Configurable timeout budget.** Every tool carries `timeoutMs` (default
+  30000), enforced by `dsh-timeout-policy` when present in the composition;
+  the daemon round-trip has the same upper bound of its own.
 - **Closing is always user-initiated.** Call `webbridge_close_session` ONLY
   when the user explicitly asks to close/clear the tabs; never close tabs
   automatically at the end of a task.
@@ -177,7 +187,7 @@ no build needed. Test matrix:
 - `tests/client.spec.ts` — daemon client: success, rejection, HTTP errors,
   non-JSON bodies, timeouts, config validation (mock HTTP daemon; no real
   Kimi install required)
-- `tests/tools.spec.ts` — all eleven model tools: argument forwarding,
+- `tests/tools.spec.ts` — all thirteen model tools: argument forwarding,
   required-field validation, output folding, presentation
 - `tests/plugin.spec.ts` — mounting on a real Cordis context, HMR-safe
   disposal, config wiring, loud misconfiguration

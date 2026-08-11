@@ -4,8 +4,8 @@
  * Every tool talks to `127.0.0.1:10086` (the kimi-webbridge daemon), which
  * drives the user's REAL browser (their login sessions included) through the
  * WebBridge extension. Tools cover navigation, page reading (accessibility
- * tree snapshot), interaction (click/fill), JS evaluation, screenshots, and
- * tab management. A single `webbridge_session` parameter names the current
+ * tree snapshot), interaction (click/fill/upload), JS evaluation,
+ * screenshots/PDF export, network inspection, and tab management. A single `webbridge_session` parameter names the current
  * task on every call — tabs opened under one session form one tab group.
  *
  * Tools are pure functions of their arguments and the resolved client
@@ -19,7 +19,7 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import type { JsonValue } from '@deepseek-ai/dsh-session'
 import type { ToolCallView } from '@deepseek-ai/dsh-tools'
-import { webbridgeCommand } from './client.ts'
+import { webbridgeCommand, WEBBRIDGE_DEFAULT_TIMEOUT_MS } from './client.ts'
 import type { WebBridgeAction, WebBridgeClientOptions } from './client.ts'
 
 /** Session label the model passes with every call (one task = one group). */
@@ -92,7 +92,10 @@ function compactSummary(data: Record<string, unknown>): string {
 
 /** Registry-ready tool set. `options` overrides the daemon address and budget (tests). */
 export function webbridgeTools(options: WebBridgeClientOptions = {}) {
+  const timeoutMs = options.timeoutMs ?? WEBBRIDGE_DEFAULT_TIMEOUT_MS
   const navigate = defineTool({
+    timeoutMs,
+    isConcurrencySafe: () => false,
     name: 'webbridge_navigate',
     description: [
       'Open a URL in the user\'s real browser (their login sessions included) and make',
@@ -116,6 +119,8 @@ export function webbridgeTools(options: WebBridgeClientOptions = {}) {
   })
 
   const findTab = defineTool({
+    timeoutMs,
+    isConcurrencySafe: () => false,
     name: 'webbridge_find_tab',
     description: [
       'Re-select a tab this task opened (or, with active=true, borrow the tab the user',
@@ -137,6 +142,8 @@ export function webbridgeTools(options: WebBridgeClientOptions = {}) {
   })
 
   const snapshot = defineTool({
+    timeoutMs,
+    isConcurrencySafe: () => false,
     name: 'webbridge_snapshot',
     description: [
       'Read the current page\'s accessibility tree (interactive elements with @e refs,',
@@ -151,6 +158,8 @@ export function webbridgeTools(options: WebBridgeClientOptions = {}) {
   })
 
   const click = defineTool({
+    timeoutMs,
+    isConcurrencySafe: () => false,
     name: 'webbridge_click',
     description: [
       'Click an element on the current page. Pass the @e ref from snapshot (e.g. @e12)',
@@ -167,6 +176,8 @@ export function webbridgeTools(options: WebBridgeClientOptions = {}) {
   })
 
   const fill = defineTool({
+    timeoutMs,
+    isConcurrencySafe: () => false,
     name: 'webbridge_fill',
     description: [
       'Type into an input, textarea, or contenteditable rich editor (ProseMirror,',
@@ -184,6 +195,8 @@ export function webbridgeTools(options: WebBridgeClientOptions = {}) {
   })
 
   const evaluate = defineTool({
+    timeoutMs,
+    isConcurrencySafe: () => false,
     name: 'webbridge_evaluate',
     description: [
       'Run JavaScript in the current page (async/await supported). Use for reading',
@@ -200,6 +213,8 @@ export function webbridgeTools(options: WebBridgeClientOptions = {}) {
   })
 
   const screenshot = defineTool({
+    timeoutMs,
+    isConcurrencySafe: () => false,
     name: 'webbridge_screenshot',
     description: [
       'Screenshot the current page (or one element via selector). Returns a file',
@@ -222,6 +237,8 @@ export function webbridgeTools(options: WebBridgeClientOptions = {}) {
   })
 
   const listTabs = defineTool({
+    timeoutMs,
+    isConcurrencySafe: () => false,
     name: 'webbridge_list_tabs',
     description: 'List the tabs opened in this task session (tabId, url, title, active).',
     parameters: { ...SESSION_ARG },
@@ -231,6 +248,8 @@ export function webbridgeTools(options: WebBridgeClientOptions = {}) {
   })
 
   const network = defineTool({
+    timeoutMs,
+    isConcurrencySafe: () => false,
     name: 'webbridge_network',
     description: [
       'Inspect network activity of the current page: start/stop capturing, list',
@@ -253,6 +272,8 @@ export function webbridgeTools(options: WebBridgeClientOptions = {}) {
   })
 
   const closeTab = defineTool({
+    timeoutMs,
+    isConcurrencySafe: () => false,
     name: 'webbridge_close_tab',
     description: 'Close the current tab of this task session.',
     parameters: { ...SESSION_ARG },
@@ -262,6 +283,8 @@ export function webbridgeTools(options: WebBridgeClientOptions = {}) {
   })
 
   const closeSession = defineTool({
+    timeoutMs,
+    isConcurrencySafe: () => false,
     name: 'webbridge_close_session',
     description: [
       'Close ALL tabs of this task session (one call clears the whole tab group).',
@@ -275,7 +298,59 @@ export function webbridgeTools(options: WebBridgeClientOptions = {}) {
     execute: async args => run('close_session', {}, String(args.session), options),
   })
 
-  return { navigate, findTab, snapshot, click, fill, evaluate, screenshot, listTabs, network, closeTab, closeSession }
+  const upload = defineTool({
+    timeoutMs,
+    isConcurrencySafe: () => false,
+    name: 'webbridge_upload',
+    description: [
+      'Upload files through a file input on the current page. Pass the @e ref',
+      'or CSS selector of the file input and absolute paths of the files to',
+      'upload (they must exist on this machine). Use for attaching documents,',
+      'images, or data files the task needs to submit.',
+    ].join(' '),
+    parameters: {
+      ...SESSION_ARG,
+      selector: { type: 'string', required: true, description: '@e ref from snapshot or a CSS selector of the file input.' },
+      files: { type: 'array', items: { type: 'string' }, required: true, description: 'Absolute paths of the files to upload.' },
+    },
+    output: RAW_OUTPUT,
+    presentCall: present('Upload files'),
+    execute: async args => run('upload', {
+      selector: String(args.selector),
+      files: args.files.map(file => String(file)),
+    }, String(args.session), options),
+  })
+
+  const saveAsPdf = defineTool({
+    timeoutMs,
+    isConcurrencySafe: () => false,
+    name: 'webbridge_save_as_pdf',
+    description: [
+      'Render the current page to a PDF file on this machine (saved under',
+      '/tmp/kimi-webbridge-pdfs/). Returns the file path — read the file to',
+      'verify or deliver it. Use for archiving pages, generating reports, or',
+      'producing a shareable document of the current browser state.',
+    ].join(' '),
+    parameters: {
+      ...SESSION_ARG,
+      paper_format: { type: 'string', description: 'Paper format, e.g. "a4" (default) or "letter".' },
+      landscape: { type: 'boolean', description: 'Landscape orientation (default false).' },
+      scale: { type: 'number', description: 'Scale factor, e.g. 0.8 (default 1).' },
+      print_background: { type: 'boolean', description: 'Print background graphics (default true).' },
+      file_name: { type: 'string', description: 'Output file name (without extension).' },
+    },
+    output: RAW_OUTPUT,
+    presentCall: present('Save page as PDF'),
+    execute: async args => run('save_as_pdf', {
+      ...(typeof args.paper_format === 'string' && args.paper_format !== '' ? { paper_format: args.paper_format } : {}),
+      ...(args.landscape === true ? { landscape: true } : {}),
+      ...(typeof args.scale === 'number' ? { scale: args.scale } : {}),
+      ...(args.print_background === false ? { print_background: false } : {}),
+      ...(typeof args.file_name === 'string' && args.file_name !== '' ? { file_name: args.file_name } : {}),
+    }, String(args.session), options),
+  })
+
+  return { navigate, findTab, snapshot, click, fill, evaluate, screenshot, listTabs, network, upload, saveAsPdf, closeTab, closeSession }
 }
 
 /** Names of every tool the plugin registers, in registry order. */
@@ -289,6 +364,8 @@ export const WEBBRIDGE_TOOL_NAMES = [
   'webbridge_screenshot',
   'webbridge_list_tabs',
   'webbridge_network',
+  'webbridge_upload',
+  'webbridge_save_as_pdf',
   'webbridge_close_tab',
   'webbridge_close_session',
 ] as const
