@@ -19,7 +19,7 @@
 ## 工作原理
 
 ```
-模型 ── webbridge_* 工具 ──▶ dsh-webbridge 插件
+模型 ── webbridge_* 工具 ──▶ dsh-kimi-browser 插件
                                   │ POST /command
                                   ▼
                         kimi-webbridge 守护进程 (127.0.0.1:10086)
@@ -69,7 +69,7 @@ kimi-webbridge status   # 期望看到 "extension_connected": true
 
 ```bash
 # 装进官方 web profile(建议 pin 到 tag/commit 保证稳定):
-dsh plugin --profile web add github:dsh-external/dsh-kimi-browser#v0.2.0
+dsh plugin --profile web add github:dsh-external/dsh-kimi-browser#v0.2.1
 ```
 
 本包声明了 `dsh.bundle`,`dsh plugin add` 会把它追加为 profile 的 bundle

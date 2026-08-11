@@ -21,7 +21,7 @@ capability into model-facing tools on the DSH side.
 ## How it works
 
 ```
-model ── webbridge_* tools ──▶ dsh-webbridge plugin
+model ── webbridge_* tools ──▶ dsh-kimi-browser plugin
                                    │ POST /command
                                    ▼
                          kimi-webbridge daemon (127.0.0.1:10086)
@@ -73,7 +73,7 @@ error that tells you to run `~/.kimi-webbridge/bin/kimi-webbridge start`.
 
 ```bash
 # Add to the official web profile (pin to a tag/commit for stability):
-dsh plugin --profile web add github:dsh-external/dsh-kimi-browser#v0.2.0
+dsh plugin --profile web add github:dsh-external/dsh-kimi-browser#v0.2.1
 ```
 
 This package declares `dsh.bundle`, so `dsh plugin add` appends it as a
