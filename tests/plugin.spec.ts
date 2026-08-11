@@ -1,0 +1,121 @@
+/**
+ * Plugin-level tests: mounting `dsh-webbridge` on a real Cordis context with
+ * the real dsh-tools registry — registration, HMR-safe disposal, config
+ * wiring, and loud misconfiguration. The daemon itself stays mocked.
+ */
+
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { Context } from 'cordis'
+import { ToolRegistry } from '@deepseek-ai/dsh-tools'
+import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
+import { afterEach, describe, expect, it } from 'vitest'
+import { apply, Config, name } from '../src/index.ts'
+import { WEBBRIDGE_TOOL_NAMES } from '../src/tools.ts'
+
+/** One fake daemon server; records the last request body. */
+let server: ReturnType<typeof createServer>
+let baseUrl = ''
+let lastBody: { action: string; args: Record<string, unknown>; session: string } | null = null
+
+async function startFakeDaemon(): Promise<void> {
+  server = createServer((req, res) => {
+    const chunks: Buffer[] = []
+    req.on('data', (c: Buffer) => chunks.push(c))
+    req.on('end', () => {
+      lastBody = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ ok: true, data: { success: true, url: lastBody?.args.url ?? null } }))
+    })
+  })
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+}
+
+afterEach(async () => {
+  lastBody = null
+  if (server !== undefined) {
+    await new Promise<void>(resolve => server.close(() => { resolve() }))
+    server = undefined as unknown as ReturnType<typeof createServer>
+  }
+})
+
+/** The full plugin object a Loader would mount (name + inject + apply). */
+const plugin = { name, inject: ['tools'], apply }
+
+/** A harness with the real tool registry and the webbridge plugin mounted. */
+async function makeHarness(config: Record<string, unknown> = {}) {
+  const ctx = new Context()
+  await ctx.plugin(SystemPrompt, {})
+  await ctx.plugin(ToolRegistry, { mode: 'native' })
+  const fiber = await ctx.plugin(plugin, config)
+  return { ctx, fiber }
+}
+
+describe('dsh-webbridge plugin', () => {
+  it('declares the canonical plugin identity and inject list', () => {
+    expect(name).toBe('dsh-webbridge')
+    expect(apply).toBeTypeOf('function')
+  })
+
+  it('registers every webbridge_* tool on the tools service', async () => {
+    const { ctx } = await makeHarness()
+    const registered = ctx.tools.schemas().map(schema => schema.name).filter(n => n.startsWith('webbridge_'))
+    expect(registered.sort()).toEqual([...WEBBRIDGE_TOOL_NAMES].sort())
+    const navigate = ctx.tools.schemas().find(schema => schema.name === 'webbridge_navigate')
+    expect(navigate?.description).toContain('real browser')
+    expect(navigate?.parameters).toMatchObject({ type: 'object' })
+  })
+
+  it('disposing the plugin unregisters every tool (HMR safety)', async () => {
+    const { ctx, fiber } = await makeHarness()
+    expect(ctx.tools.schemas().some(schema => schema.name === 'webbridge_navigate')).toBe(true)
+    await fiber.dispose()
+    expect(ctx.tools.schemas().some(schema => schema.name === 'webbridge_navigate')).toBe(false)
+    // Re-mounting after disposal works (plugin reload cycle).
+    const second = await ctx.plugin(plugin, {})
+    expect(ctx.tools.schemas().some(schema => schema.name === 'webbridge_navigate')).toBe(true)
+    await second.dispose()
+  })
+
+  it('wires the configured baseUrl into executed tools', async () => {
+    await startFakeDaemon()
+    const { ctx } = await makeHarness({ baseUrl })
+    await ctx.tools.execute({
+      callId: 'c1' as never,
+      name: 'webbridge_navigate',
+      arguments: { url: 'https://wired.dev', session: 's' },
+      signal: new AbortController().signal,
+    })
+    expect(lastBody).toEqual({
+      action: 'navigate',
+      args: { url: 'https://wired.dev' },
+      session: 's',
+    })
+  })
+
+  it('accepts a custom timeoutMs through the config', async () => {
+    const { ctx } = await makeHarness({ baseUrl, timeoutMs: 1234 })
+    expect(ctx.tools.schemas().length).toBeGreaterThan(0)
+  })
+
+  it('fails loud on a malformed baseUrl at mount time', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SystemPrompt, {})
+    await ctx.plugin(ToolRegistry, { mode: 'native' })
+    await expect(ctx.plugin(plugin, { baseUrl: 'ftp://nope' })).rejects.toThrow(/baseUrl/)
+  })
+
+  it('fails loud on a non-positive timeout at mount time', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SystemPrompt, {})
+    await ctx.plugin(ToolRegistry, { mode: 'native' })
+    await expect(ctx.plugin(plugin, { timeoutMs: 0 })).rejects.toThrow(/timeoutMs/)
+  })
+
+  it('the schemastery Config applies defaults', () => {
+    const resolved = Config({})
+    expect(resolved.baseUrl).toBe('http://127.0.0.1:10086')
+    expect(resolved.timeoutMs).toBe(30_000)
+  })
+})

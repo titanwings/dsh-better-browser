@@ -1,0 +1,254 @@
+/**
+ * Model-tool tests: every `webbridge_*` tool forwards the right daemon
+ * payload, validates its arguments, and folds the daemon reply into the
+ * shared `{ok, summary, detail}` output shape. The daemon is mocked with a
+ * local HTTP server; no real browser or daemon is involved.
+ */
+
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { CallId } from '@deepseek-ai/dsh-llm'
+import type { ToolExecutionToken, ToolRunContext } from '@deepseek-ai/dsh-tools'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { WebBridgeToolResult } from '../src/tools.ts'
+import { webbridgeTools, WEBBRIDGE_TOOL_NAMES } from '../src/tools.ts'
+
+/** One fake daemon server; records the last request body. */
+let server: ReturnType<typeof createServer>
+let baseUrl = ''
+let lastBody: { action: string; args: Record<string, unknown>; session: string } | null = null
+let respondWith: { ok: boolean; data?: Record<string, unknown>; error?: { code: string; message: string } } = { ok: true, data: {} }
+
+async function startFakeDaemon(): Promise<void> {
+  server = createServer((req, res) => {
+    const chunks: Buffer[] = []
+    req.on('data', (c: Buffer) => chunks.push(c))
+    req.on('end', () => {
+      lastBody = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify(respondWith))
+    })
+  })
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+}
+
+afterEach(async () => {
+  lastBody = null
+  respondWith = { ok: true, data: {} }
+  if (server !== undefined) {
+    await new Promise<void>(resolve => server.close(() => { resolve() }))
+    server = undefined as unknown as ReturnType<typeof createServer>
+  }
+})
+
+let callSeq = 0
+
+/** A minimal typed execution context for direct tool-body calls. */
+function execStub(name: string, args: Record<string, unknown> = {}): ToolRunContext {
+  callSeq += 1
+  return {
+    callId: CallId(`c${callSeq}`),
+    name,
+    arguments: args,
+    signal: new AbortController().signal,
+    token: Symbol() as ToolExecutionToken,
+    deferContext: () => {},
+    concludeTurn: () => {},
+  }
+}
+
+/** All eleven tools with the fake daemon wired in. */
+function tools() {
+  return webbridgeTools({ baseUrl })
+}
+
+describe('webbridge tools', () => {
+  it('registers the canonical eleven tools in a stable order', () => {
+    const registered = Object.values(tools()).map(tool => tool.name)
+    expect(registered).toEqual([...WEBBRIDGE_TOOL_NAMES])
+  })
+
+  it('every tool declares parameters, an output schema, and an execute body', () => {
+    for (const tool of Object.values(tools())) {
+      expect(tool.parameters).toBeDefined()
+      expect(tool.output.schema).toBeDefined()
+      expect(typeof tool.execute).toBe('function')
+    }
+  })
+
+  it('every tool requires the session parameter', async () => {
+    const names = WEBBRIDGE_TOOL_NAMES
+    const all = Object.values(tools())
+    // navigate/find_tab/click/fill/evaluate/network need more than session;
+    // probe with session missing for the no-arg tools and with only session
+    // for the rest.
+    for (let index = 0; index < all.length; index++) {
+      const tool = all[index]!
+      const args = names[index]!.startsWith('webbridge_network')
+        ? { cmd: 'list' }
+        : names[index] === 'webbridge_navigate' || names[index] === 'webbridge_find_tab'
+          ? { url: 'https://a.dev' }
+          : names[index] === 'webbridge_click'
+            ? { selector: '@e1' }
+            : names[index] === 'webbridge_fill'
+              ? { selector: '@e1', value: 'x' }
+              : names[index] === 'webbridge_evaluate'
+                ? { code: '1' }
+                : names[index] === 'webbridge_screenshot'
+                  ? {}
+                  : {}
+      await expect(tool.execute(args, execStub(tool.name, args))).rejects.toMatchObject({
+        name: 'ToolArgsError',
+      })
+    }
+  })
+
+  it('navigate forwards url/newTab/group_title and session', async () => {
+    await startFakeDaemon()
+    respondWith = { ok: true, data: { success: true, url: 'https://a.dev', tabId: 3 } }
+    const value = (await tools().navigate.execute(
+      { url: 'https://a.dev', newTab: true, group_title: '研究', session: 'research' },
+      execStub('webbridge_navigate'),
+    )) as WebBridgeToolResult
+    expect(value.ok).toBe(true)
+    expect(value.summary).toContain('tabId=3')
+    expect(lastBody?.args).toEqual({ url: 'https://a.dev', newTab: true, group_title: '研究' })
+    expect(lastBody?.session).toBe('research')
+  })
+
+  it('navigate omits optional args when absent', async () => {
+    await startFakeDaemon()
+    respondWith = { ok: true, data: { success: true, url: 'https://a.dev' } }
+    await tools().navigate.execute({ url: 'https://a.dev', session: 's' }, execStub('webbridge_navigate'))
+    expect(lastBody?.args).toEqual({ url: 'https://a.dev' })
+  })
+
+  it('find_tab forwards url and active', async () => {
+    await startFakeDaemon()
+    respondWith = { ok: true, data: { success: true, tabId: 9 } }
+    const value = (await tools().findTab.execute(
+      { url: 'https://b.dev/path', active: true, session: 's' },
+      execStub('webbridge_find_tab'),
+    )) as WebBridgeToolResult
+    expect(value.ok).toBe(true)
+    expect(lastBody?.args).toEqual({ url: 'https://b.dev/path', active: true })
+  })
+
+  it('snapshot folds the accessibility tree into detail', async () => {
+    await startFakeDaemon()
+    respondWith = { ok: true, data: { url: 'https://a.dev', title: 'A', tree: [{ role: 'heading', name: 'Hi' }] } }
+    const value = (await tools().snapshot.execute({ session: 's' }, execStub('webbridge_snapshot'))) as WebBridgeToolResult
+    expect(value.detail).toMatchObject({ title: 'A' })
+    expect(value.summary).toContain('url=https://a.dev')
+  })
+
+  it('click forwards the selector', async () => {
+    await startFakeDaemon()
+    respondWith = { ok: true, data: { success: true, tag: 'button', text: 'Go' } }
+    const value = (await tools().click.execute({ selector: '@e12', session: 's' }, execStub('webbridge_click'))) as WebBridgeToolResult
+    expect(value.ok).toBe(true)
+    expect(lastBody?.args).toEqual({ selector: '@e12' })
+  })
+
+  it('fill forwards selector + value', async () => {
+    await startFakeDaemon()
+    respondWith = { ok: true, data: { success: true, mode: 'contenteditable' } }
+    const value = (await tools().fill.execute({ selector: '@e5', value: '你好', session: 's' }, execStub('webbridge_fill'))) as WebBridgeToolResult
+    expect(value.ok).toBe(true)
+    expect(lastBody?.args).toEqual({ selector: '@e5', value: '你好' })
+  })
+
+  it('evaluate forwards code', async () => {
+    await startFakeDaemon()
+    respondWith = { ok: true, data: { type: 'string', value: 'hi' } }
+    const value = (await tools().evaluate.execute({ code: 'document.title', session: 's' }, execStub('webbridge_evaluate'))) as WebBridgeToolResult
+    expect(value.detail).toEqual({ type: 'string', value: 'hi' })
+    expect(lastBody?.args).toEqual({ code: 'document.title' })
+  })
+
+  it('screenshot forwards format/quality/selector and omits absent ones', async () => {
+    await startFakeDaemon()
+    respondWith = { ok: true, data: { success: true, path: '/tmp/shot.png', format: 'png' } }
+    const value = (await tools().screenshot.execute(
+      { format: 'jpeg', quality: 60, selector: '@e3', session: 's' },
+      execStub('webbridge_screenshot'),
+    )) as WebBridgeToolResult
+    expect(value.ok).toBe(true)
+    expect(lastBody?.args).toEqual({ format: 'jpeg', quality: 60, selector: '@e3' })
+    respondWith = { ok: true, data: { success: true, path: '/tmp/shot.png' } }
+    await tools().screenshot.execute({ session: 's' }, execStub('webbridge_screenshot'))
+    expect(lastBody?.args).toEqual({})
+  })
+
+  it('list_tabs forwards only the session', async () => {
+    await startFakeDaemon()
+    respondWith = { ok: true, data: { tabs: [{ tabId: 1, url: 'https://a.dev' }] } }
+    const value = (await tools().listTabs.execute({ session: 's' }, execStub('webbridge_list_tabs'))) as WebBridgeToolResult
+    expect(value.detail).toMatchObject({ tabs: [{ tabId: 1, url: 'https://a.dev' }] })
+    expect(lastBody?.args).toEqual({})
+    expect(lastBody?.session).toBe('s')
+  })
+
+  it('network forwards cmd/filter/requestId and validates the cmd enum', async () => {
+    await startFakeDaemon()
+    respondWith = { ok: true, data: { capturing: true } }
+    const value = (await tools().network.execute(
+      { cmd: 'start', filter: 'api.', session: 's' },
+      execStub('webbridge_network'),
+    )) as WebBridgeToolResult
+    expect(value.ok).toBe(true)
+    expect(lastBody?.args).toEqual({ cmd: 'start', filter: 'api.' })
+    await expect(
+      tools().network.execute({ cmd: 'rewind', session: 's' }, execStub('webbridge_network')),
+    ).rejects.toMatchObject({ name: 'ToolArgsError' })
+  })
+
+  it('close_tab and close_session forward only the session', async () => {
+    await startFakeDaemon()
+    respondWith = { ok: true, data: { success: true, closed: 1 } }
+    await tools().closeTab.execute({ session: 's' }, execStub('webbridge_close_tab'))
+    expect(lastBody).toEqual({ action: 'close_tab', args: {}, session: 's' })
+    await tools().closeSession.execute({ session: 's' }, execStub('webbridge_close_session'))
+    expect(lastBody).toEqual({ action: 'close_session', args: {}, session: 's' })
+  })
+
+  it('daemon rejections surface as WebBridgeError with the daemon code', async () => {
+    await startFakeDaemon()
+    respondWith = { ok: false, error: { code: 'tool_error', message: 'no extension connected' } }
+    await expect(tools().navigate.execute({ url: 'https://a.dev', session: 's' }, execStub('webbridge_navigate'))).rejects
+      .toMatchObject({ name: 'WebBridgeError', code: 'tool_error' })
+  })
+
+  it('summaries are compact one-liners and long payloads truncate', async () => {
+    await startFakeDaemon()
+    respondWith = { ok: true, data: { url: 'https://a.dev', success: true } }
+    const value = (await tools().snapshot.execute({ session: 's' }, execStub('webbridge_snapshot'))) as WebBridgeToolResult
+    expect(value.summary).toBe('url=https://a.dev success=true')
+    respondWith = { ok: true, data: { blob: 'x'.repeat(500) } }
+    const long = (await tools().snapshot.execute({ session: 's' }, execStub('webbridge_snapshot'))) as WebBridgeToolResult
+    expect(long.summary.length).toBeLessThanOrEqual(203)
+    expect(long.summary.endsWith('…')).toBe(true)
+  })
+
+  it('presentCall yields a generic card and render yields the summary text', async () => {
+    await startFakeDaemon()
+    respondWith = { ok: true, data: { success: true } }
+    const tool = tools().navigate
+    const view = tool.presentCall?.({ url: 'https://a.dev', session: 's' })
+    expect(view).toMatchObject({ card: 'generic', title: 'Open in browser' })
+    const value = (await tool.execute({ url: 'https://a.dev', session: 's' }, execStub('webbridge_navigate'))) as WebBridgeToolResult
+    // The render value parameter is inferred from the output schema; the
+    // structurally identical domain type satisfies it at runtime.
+    const blocks = tool.output.render({ url: 'https://a.dev', session: 's' }, value as never)
+    expect(blocks).toEqual([{ type: 'text', text: value.summary }])
+  })
+
+  it('uses the configured baseUrl for every call', async () => {
+    await startFakeDaemon()
+    respondWith = { ok: true, data: { success: true, url: 'https://c.dev' } }
+    const custom = webbridgeTools({ baseUrl })
+    await custom.navigate.execute({ url: 'https://c.dev', session: 's' }, execStub('webbridge_navigate'))
+    expect(lastBody?.session).toBe('s')
+  })
+})

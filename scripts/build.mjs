@@ -13,7 +13,7 @@
  * run, and the link is removed afterwards.
  */
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync, symlinkSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readlinkSync, rmSync, statSync, symlinkSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -22,6 +22,14 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 function resolveCheckout() {
   if (process.env.DSH_CHECKOUT !== undefined && process.env.DSH_CHECKOUT !== '') {
     return resolve(process.env.DSH_CHECKOUT)
+  }
+  // Local dev link created by `pnpm link:dsh -- <path>` (see dev-env.mjs).
+  const link = join(root, '.dsh', 'source', 'current')
+  if (existsSync(link)) {
+    try {
+      const target = resolve(dirname(link), readlinkSync(link))
+      if (existsSync(join(target, 'packages', 'client', 'tsdown.client.ts'))) return target
+    } catch {}
   }
   const which = spawnSync('command', ['-v', 'dsh'], { shell: true, encoding: 'utf8' })
   const launcher = which.stdout.trim()

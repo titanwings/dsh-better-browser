@@ -8,10 +8,22 @@
  * tab management. A single `webbridge_session` parameter names the current
  * task on every call — tabs opened under one session form one tab group.
  *
- * @module @deepseek-ai/dsh-webbridge
+ * Tools are pure functions of their arguments and the resolved client
+ * options: no DSH service is required to build or execute them, which keeps
+ * this module unit-testable without a running harness.
+ *
+ * @module @dsh-external/dsh-webbridge
  */
-/** Registry-ready tool set. `baseUrl` overrides the daemon address (tests). */
-export declare function webbridgeTools(baseUrl?: string): {
+import type { JsonValue } from '@deepseek-ai/dsh-session';
+import type { WebBridgeClientOptions } from './client.ts';
+/** One tool result as a lossless-JSON value (what the model receives). */
+export interface WebBridgeToolResult {
+    ok: boolean;
+    summary: string;
+    detail: JsonValue;
+}
+/** Registry-ready tool set. `options` overrides the daemon address and budget (tests). */
+export declare function webbridgeTools(options?: WebBridgeClientOptions): {
     navigate: import("@deepseek-ai/dsh-tools").ToolDefinition;
     findTab: import("@deepseek-ai/dsh-tools").ToolDefinition;
     snapshot: import("@deepseek-ai/dsh-tools").ToolDefinition;
@@ -24,3 +36,7 @@ export declare function webbridgeTools(baseUrl?: string): {
     closeTab: import("@deepseek-ai/dsh-tools").ToolDefinition;
     closeSession: import("@deepseek-ai/dsh-tools").ToolDefinition;
 };
+/** Names of every tool the plugin registers, in registry order. */
+export declare const WEBBRIDGE_TOOL_NAMES: readonly ["webbridge_navigate", "webbridge_find_tab", "webbridge_snapshot", "webbridge_click", "webbridge_fill", "webbridge_evaluate", "webbridge_screenshot", "webbridge_list_tabs", "webbridge_network", "webbridge_close_tab", "webbridge_close_session"];
+/** Defaults re-exported so composition bundles can surface them in docs. */
+export { WEBBRIDGE_DEFAULT_TIMEOUT_MS, WEBBRIDGE_DEFAULT_URL } from './client.ts';

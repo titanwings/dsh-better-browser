@@ -68,7 +68,7 @@ kimi-webbridge status   # 期望看到 "extension_connected": true
 
 ```bash
 # 装进官方 web profile(建议 pin 到 tag/commit 保证稳定):
-dsh plugin --profile web add github:dsh-external/dsh-webbridge#v0.0.1
+dsh plugin --profile web add github:dsh-external/dsh-webbridge#v0.1.0
 ```
 
 本包声明了 `dsh.bundle`,`dsh plugin add` 会把它追加为 profile 的 bundle
@@ -114,8 +114,24 @@ DSH 官方的 `dsh-web-app` bundle 也内置了同名插件(`@deepseek-ai/dsh-we
 
 ## 配置
 
-守护进程地址默认为 `http://127.0.0.1:10086`。插件目前不接受配置;
-`baseUrl` 接缝为测试保留。
+插件配置在 profile 的 `cordis.yml` 的 `webbridge` 行（或 `--config`
+overlay）里设置：
+
+| 字段 | 默认 | 含义 |
+|------|------|------|
+| `baseUrl` | `http://127.0.0.1:10086` | 守护进程地址（http/https URL） |
+| `timeoutMs` | `30000` | 单次工具调用的超时预算（毫秒，正整数） |
+
+```yaml
+# $DSH_HOME/profiles/web/cordis.patch.yml（或 --config overlay）
+- id: webbridge
+  config:
+    baseUrl: http://127.0.0.1:10086
+    timeoutMs: 30000
+```
+
+非法值（非 http(s) 的 `baseUrl`、非正整数的 `timeoutMs`）在插件挂载时
+响亮失败，不会静默回退。
 
 ## 已知限制
 
@@ -127,16 +143,29 @@ DSH 官方的 `dsh-web-app` bundle 也内置了同名插件(`@deepseek-ai/dsh-we
 
 ## 开发
 
+DSH 官方包（`@deepseek-ai/dsh-*`、`cordis`、`schemastery`）未发布到公共
+npm，开发与测试工具链解析自一个 DSH 源码 checkout：
+
 ```bash
-# 构建(peer 依赖与工具链来自 DSH:设 DSH_CHECKOUT 指向源码 checkout,
-# 或确保 PATH 里有 dsh 且跑过一次):
-DSH_CHECKOUT=/path/to/dsh pnpm build     # tsc → lib/types,tsdown → lib/index.js
+pnpm link:dsh -- /path/to/dsh    # 记录 checkout 位置（.dsh/source/current）
+pnpm typecheck                   # tsc：本插件代码对 DSH 构建产物类型面全 strict
+pnpm test                        # vitest：mock 守护进程的单元 + 插件 + Loader 冒烟
+pnpm build                       # tsc → lib/types, tsdown → lib/index.js
+pnpm check                       # typecheck + test + build 一条龙
 ```
 
-`lib/` 已提交到仓库,git 安装直接拿到构建产物,无需构建。单元测试
-(`tests/client.spec.ts`)用 mock HTTP 守护进程,无需真装 Kimi;在带 vitest
-的环境(如 DSH checkout)里运行,设 `KIMI_WEBBRIDGE_IT=1` 可跑真实守护进程
-的集成测试。
+`lib/` 已提交到仓库，git 安装直接拿到构建产物，无需构建。测试矩阵：
+
+- `tests/client.spec.ts` —— 守护进程客户端：成功、拒答、HTTP 错误、非 JSON
+  响应、超时、配置校验（mock HTTP 守护进程，无需真装 Kimi）
+- `tests/tools.spec.ts` —— 全部 11 个模型工具的参数转发、必填校验、
+  输出折叠与展示
+- `tests/plugin.spec.ts` —— 真实 Cordis 上下文挂载、HMR 安全卸载、
+  config 接线与响亮失败
+- `tests/loader.spec.ts` —— **真实入口冒烟**：构建产物经真实 Loader 从
+  cordis.yml 启动并执行一次浏览器动作（`pnpm build` 后运行）
+- 设 `KIMI_WEBBRIDGE_IT=1` 可跑真实守护进程的集成测试（需已安装 Kimi
+  WebBridge）
 
 ## 致谢与商标
 

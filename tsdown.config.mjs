@@ -2,7 +2,7 @@
 // comes from the DSH checkout / peer root, but the tsdown package itself is
 // not part of the flat peer link, so importing it here would fail.
 export default {
-  entry: ['lib/types/index.js', 'lib/types/invariant.js'],
+  entry: ['lib/types/index.js'],
   outDir: 'lib',
   format: ['esm'],
   platform: 'node',

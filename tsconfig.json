@@ -1,4 +1,5 @@
 {
+  "extends": "./.dsh/tsconfig.paths.json",
   "compilerOptions": {
     "target": "ES2024",
     "module": "esnext",
@@ -7,7 +8,6 @@
     "declaration": true,
     "declarationMap": false,
     "outDir": "lib/types",
-    "rootDir": "src",
     "lib": [
       "ES2024",
       "DOM"
@@ -18,7 +18,8 @@
     "allowImportingTsExtensions": true,
     "rewriteRelativeImportExtensions": true,
     "skipLibCheck": true,
-    "noEmitOnError": true
+    "noEmitOnError": true,
+    "rootDir": "src"
   },
   "include": [
     "src/**/*.ts"

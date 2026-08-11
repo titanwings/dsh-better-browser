@@ -72,7 +72,7 @@ error that tells you to run `~/.kimi-webbridge/bin/kimi-webbridge start`.
 
 ```bash
 # Add to the official web profile (pin to a tag/commit for stability):
-dsh plugin --profile web add github:dsh-external/dsh-webbridge#v0.0.1
+dsh plugin --profile web add github:dsh-external/dsh-webbridge#v0.1.0
 ```
 
 This package declares `dsh.bundle`, so `dsh plugin add` appends it as a
@@ -126,8 +126,24 @@ model contract:
 
 ## Configuration
 
-The daemon address defaults to `http://127.0.0.1:10086`. The plugin accepts no
-configuration today; the `baseUrl` seam exists for tests.
+The plugin reads its configuration from the `webbridge` row of the
+profile's `cordis.yml` (or a `--config` overlay):
+
+| Field | Default | Meaning |
+|-------|---------|---------|
+| `baseUrl` | `http://127.0.0.1:10086` | Daemon base URL (http/https). |
+| `timeoutMs` | `30000` | Per-call timeout budget in ms (positive integer). |
+
+```yaml
+# $DSH_HOME/profiles/web/cordis.patch.yml (or a --config overlay)
+- id: webbridge
+  config:
+    baseUrl: http://127.0.0.1:10086
+    timeoutMs: 30000
+```
+
+Invalid values (a non-http(s) `baseUrl`, a non-positive `timeoutMs`) fail
+loud at plugin mount time — no silent fallback.
 
 ## Known limitations
 
@@ -143,17 +159,33 @@ configuration today; the `baseUrl` seam exists for tests.
 
 ## Development
 
+The DSH official packages (`@deepseek-ai/dsh-*`, `cordis`, `schemastery`) are
+not on the public npm registry; the dev toolchain resolves them from a DSH
+source checkout:
+
 ```bash
-# Build (peers and toolchain come from DSH: set DSH_CHECKOUT to a source
-# checkout, or have `dsh` on PATH and run it once):
-DSH_CHECKOUT=/path/to/dsh pnpm build     # tsc → lib/types, tsdown → lib/index.js
+pnpm link:dsh -- /path/to/dsh    # record the checkout (.dsh/source/current)
+pnpm typecheck                   # tsc: this plugin's code, fully strict against DSH's built type surface
+pnpm test                        # vitest: mock-daemon unit + plugin + Loader smoke suites
+pnpm build                       # tsc → lib/types, tsdown → lib/index.js
+pnpm check                       # typecheck + test + build in one run
 ```
 
 `lib/` is committed, so git installs consume the built artifacts directly —
-no build needed. Unit tests (`tests/client.spec.ts`) run against a mock HTTP
-daemon, so no real Kimi install is required; run them in an environment with
-vitest (e.g. the DSH checkout), and set `KIMI_WEBBRIDGE_IT=1` to run the
-integration tests against a live daemon.
+no build needed. Test matrix:
+
+- `tests/client.spec.ts` — daemon client: success, rejection, HTTP errors,
+  non-JSON bodies, timeouts, config validation (mock HTTP daemon; no real
+  Kimi install required)
+- `tests/tools.spec.ts` — all eleven model tools: argument forwarding,
+  required-field validation, output folding, presentation
+- `tests/plugin.spec.ts` — mounting on a real Cordis context, HMR-safe
+  disposal, config wiring, loud misconfiguration
+- `tests/loader.spec.ts` — **real entry path smoke**: the built bundle boots
+  through the actual Loader from a cordis.yml and serves one browser action
+  (run after `pnpm build`)
+- Set `KIMI_WEBBRIDGE_IT=1` to run the integration test against a live
+  daemon (requires an installed Kimi WebBridge)
 
 ## Acknowledgements & trademarks
 

@@ -8,14 +8,19 @@
  * tab management. A single `webbridge_session` parameter names the current
  * task on every call — tabs opened under one session form one tab group.
  *
- * @module @deepseek-ai/dsh-webbridge
+ * Tools are pure functions of their arguments and the resolved client
+ * options: no DSH service is required to build or execute them, which keeps
+ * this module unit-testable without a running harness.
+ *
+ * @module @dsh-external/dsh-webbridge
  */
 
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import type { JsonValue } from '@deepseek-ai/dsh-session'
-import { webbridgeCommand, WEBBRIDGE_DEFAULT_URL } from './client.ts'
-import type { WebBridgeAction } from './client.ts'
+import type { ToolCallView } from '@deepseek-ai/dsh-tools'
+import { webbridgeCommand } from './client.ts'
+import type { WebBridgeAction, WebBridgeClientOptions } from './client.ts'
 
 /** Session label the model passes with every call (one task = one group). */
 const SESSION_ARG = {
@@ -34,7 +39,7 @@ const SESSION_ARG = {
 } as const
 
 /** One tool result as a lossless-JSON value (what the model receives). */
-interface ToolResultValue {
+export interface WebBridgeToolResult {
   ok: boolean
   summary: string
   detail: JsonValue
@@ -51,29 +56,26 @@ const RAW_OUTPUT = {
       detail: { type: 'json' },
     },
   },
-  render: (_args: unknown, value: ToolResultValue): ContentBlock[] => [{
+  render: (_args: unknown, value: WebBridgeToolResult): ContentBlock[] => [{
     type: 'text',
     text: value.summary,
   }],
 } as const
 
-/** Shared call presentation: a generic card with the action + URL. */
-function present(title: string): (_args: Record<string, unknown>) => { card: 'generic'; title: string; kind: 'other'; rawInput: Record<string, unknown> } {
+/** Shared call presentation: a generic card with the action title. */
+function present(title: string): (args: Record<string, unknown>) => ToolCallView {
   return args => ({ card: 'generic', title, kind: 'other', rawInput: args })
 }
 
-/** Run one daemon action and fold the result into the shared output shape. */
+/** Run one daemon action and fold the data payload into the shared output. */
 async function run(
   action: WebBridgeAction,
   args: Record<string, unknown>,
   session: string,
-  baseUrl: string,
-): Promise<ToolResultValue> {
-  const result = await webbridgeCommand(action, args, session, baseUrl)
-  if (!result.ok) return { ok: false, summary: 'browser action failed', detail: {} }
-  const data = result.data
-  const summary = compactSummary(data)
-  return { ok: true, summary, detail: data as JsonValue }
+  options: WebBridgeClientOptions,
+): Promise<WebBridgeToolResult> {
+  const data = await webbridgeCommand(action, args, session, options)
+  return { ok: true, summary: compactSummary(data), detail: data as JsonValue }
 }
 
 /** Build a compact one-line summary from an action payload. */
@@ -88,8 +90,8 @@ function compactSummary(data: Record<string, unknown>): string {
   return text.length > 200 ? `${text.slice(0, 200)}…` : text
 }
 
-/** Registry-ready tool set. `baseUrl` overrides the daemon address (tests). */
-export function webbridgeTools(baseUrl = WEBBRIDGE_DEFAULT_URL) {
+/** Registry-ready tool set. `options` overrides the daemon address and budget (tests). */
+export function webbridgeTools(options: WebBridgeClientOptions = {}) {
   const navigate = defineTool({
     name: 'webbridge_navigate',
     description: [
@@ -110,7 +112,7 @@ export function webbridgeTools(baseUrl = WEBBRIDGE_DEFAULT_URL) {
       url: String(args.url),
       ...(args.newTab === true ? { newTab: true } : {}),
       ...(typeof args.group_title === 'string' && args.group_title !== '' ? { group_title: args.group_title } : {}),
-    }, String(args.session), baseUrl),
+    }, String(args.session), options),
   })
 
   const findTab = defineTool({
@@ -131,7 +133,7 @@ export function webbridgeTools(baseUrl = WEBBRIDGE_DEFAULT_URL) {
     execute: async args => run('find_tab', {
       url: String(args.url),
       ...(args.active === true ? { active: true } : {}),
-    }, String(args.session), baseUrl),
+    }, String(args.session), options),
   })
 
   const snapshot = defineTool({
@@ -145,7 +147,7 @@ export function webbridgeTools(baseUrl = WEBBRIDGE_DEFAULT_URL) {
     parameters: { ...SESSION_ARG },
     output: RAW_OUTPUT,
     presentCall: present('Snapshot page'),
-    execute: async args => run('snapshot', {}, String(args.session), baseUrl),
+    execute: async args => run('snapshot', {}, String(args.session), options),
   })
 
   const click = defineTool({
@@ -161,7 +163,7 @@ export function webbridgeTools(baseUrl = WEBBRIDGE_DEFAULT_URL) {
     },
     output: RAW_OUTPUT,
     presentCall: present('Click element'),
-    execute: async args => run('click', { selector: String(args.selector) }, String(args.session), baseUrl),
+    execute: async args => run('click', { selector: String(args.selector) }, String(args.session), options),
   })
 
   const fill = defineTool({
@@ -178,7 +180,7 @@ export function webbridgeTools(baseUrl = WEBBRIDGE_DEFAULT_URL) {
     },
     output: RAW_OUTPUT,
     presentCall: present('Fill input'),
-    execute: async args => run('fill', { selector: String(args.selector), value: String(args.value) }, String(args.session), baseUrl),
+    execute: async args => run('fill', { selector: String(args.selector), value: String(args.value) }, String(args.session), options),
   })
 
   const evaluate = defineTool({
@@ -194,7 +196,7 @@ export function webbridgeTools(baseUrl = WEBBRIDGE_DEFAULT_URL) {
     },
     output: RAW_OUTPUT,
     presentCall: present('Evaluate JS'),
-    execute: async args => run('evaluate', { code: String(args.code) }, String(args.session), baseUrl),
+    execute: async args => run('evaluate', { code: String(args.code) }, String(args.session), options),
   })
 
   const screenshot = defineTool({
@@ -216,7 +218,7 @@ export function webbridgeTools(baseUrl = WEBBRIDGE_DEFAULT_URL) {
       ...(typeof args.format === 'string' ? { format: args.format } : {}),
       ...(typeof args.quality === 'number' ? { quality: args.quality } : {}),
       ...(typeof args.selector === 'string' && args.selector !== '' ? { selector: args.selector } : {}),
-    }, String(args.session), baseUrl),
+    }, String(args.session), options),
   })
 
   const listTabs = defineTool({
@@ -225,7 +227,7 @@ export function webbridgeTools(baseUrl = WEBBRIDGE_DEFAULT_URL) {
     parameters: { ...SESSION_ARG },
     output: RAW_OUTPUT,
     presentCall: present('List session tabs'),
-    execute: async args => run('list_tabs', {}, String(args.session), baseUrl),
+    execute: async args => run('list_tabs', {}, String(args.session), options),
   })
 
   const network = defineTool({
@@ -237,7 +239,7 @@ export function webbridgeTools(baseUrl = WEBBRIDGE_DEFAULT_URL) {
     ].join(' '),
     parameters: {
       ...SESSION_ARG,
-      cmd: { type: 'string', required: true, description: 'start | stop | list | detail.' },
+      cmd: { type: 'string', required: true, enum: ['start', 'stop', 'list', 'detail'], description: 'start | stop | list | detail.' },
       filter: { type: 'string', description: 'URL filter for start/list.' },
       requestId: { type: 'string', description: 'requestId for detail.' },
     },
@@ -247,7 +249,7 @@ export function webbridgeTools(baseUrl = WEBBRIDGE_DEFAULT_URL) {
       cmd: String(args.cmd),
       ...(typeof args.filter === 'string' && args.filter !== '' ? { filter: args.filter } : {}),
       ...(typeof args.requestId === 'string' && args.requestId !== '' ? { requestId: args.requestId } : {}),
-    }, String(args.session), baseUrl),
+    }, String(args.session), options),
   })
 
   const closeTab = defineTool({
@@ -256,7 +258,7 @@ export function webbridgeTools(baseUrl = WEBBRIDGE_DEFAULT_URL) {
     parameters: { ...SESSION_ARG },
     output: RAW_OUTPUT,
     presentCall: present('Close session tab'),
-    execute: async args => run('close_tab', {}, String(args.session), baseUrl),
+    execute: async args => run('close_tab', {}, String(args.session), options),
   })
 
   const closeSession = defineTool({
@@ -270,8 +272,26 @@ export function webbridgeTools(baseUrl = WEBBRIDGE_DEFAULT_URL) {
     parameters: { ...SESSION_ARG },
     output: RAW_OUTPUT,
     presentCall: present('Close task tab group'),
-    execute: async args => run('close_session', {}, String(args.session), baseUrl),
+    execute: async args => run('close_session', {}, String(args.session), options),
   })
 
   return { navigate, findTab, snapshot, click, fill, evaluate, screenshot, listTabs, network, closeTab, closeSession }
 }
+
+/** Names of every tool the plugin registers, in registry order. */
+export const WEBBRIDGE_TOOL_NAMES = [
+  'webbridge_navigate',
+  'webbridge_find_tab',
+  'webbridge_snapshot',
+  'webbridge_click',
+  'webbridge_fill',
+  'webbridge_evaluate',
+  'webbridge_screenshot',
+  'webbridge_list_tabs',
+  'webbridge_network',
+  'webbridge_close_tab',
+  'webbridge_close_session',
+] as const
+
+/** Defaults re-exported so composition bundles can surface them in docs. */
+export { WEBBRIDGE_DEFAULT_TIMEOUT_MS, WEBBRIDGE_DEFAULT_URL } from './client.ts'
