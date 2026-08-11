@@ -12,7 +12,7 @@
  * model. Every failure path throws a typed {@link WebBridgeError} so callers
  * can surface the daemon's own error code verbatim.
  *
- * @module @dsh-external/dsh-webbridge
+ * @module @dsh-external/dsh-kimi-browser
  */
 /** Daemon base URL when the plugin config does not override it. */
 export declare const WEBBRIDGE_DEFAULT_URL = "http://127.0.0.1:10086";

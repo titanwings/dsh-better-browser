@@ -44,7 +44,7 @@ afterEach(async () => {
 })
 
 describe.skipIf(!existsSync(BUILT_PLUGIN) || !existsSync(DSH_CHECKOUT))(
-  'dsh-webbridge built bundle through the real Loader',
+  'dsh-kimi-browser built bundle through the real Loader',
   () => {
     it('boots from cordis.yml, registers every tool, and serves a browser action', async () => {
       // Mock daemon the composed plugin talks to.
@@ -62,7 +62,7 @@ describe.skipIf(!existsSync(BUILT_PLUGIN) || !existsSync(DSH_CHECKOUT))(
       const daemonUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 
       try {
-        root = await mkdtemp(join(tmpdir(), 'dsh-webbridge-loader-'))
+        root = await mkdtemp(join(tmpdir(), 'dsh-kimi-browser-loader-'))
         await writeFile(join(root, 'cordis.yml'), [
           '- id: timer',
           "  name: '@cordisjs/plugin-timer'",

@@ -1,9 +1,19 @@
 # Changelog
 
-All notable changes to `@dsh-external/dsh-webbridge` are documented here.
+All notable changes to `@dsh-external/dsh-kimi-browser` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.1] - 2026-08-11
+
+### Changed
+
+- Renamed the distribution to `@dsh-external/dsh-kimi-browser` (repository
+  `dsh-external/dsh-kimi-browser`). The composition row keeps the `webbridge`
+  id and the `webbridge_*` tool names — they are the Kimi WebBridge protocol
+  contract and the drop-in override semantics for the official built-in row.
+
 ## [0.2.0] - 2026-08-11
+
 
 ### Added
 

@@ -1,4 +1,4 @@
-# @dsh-external/dsh-webbridge
+# dsh-kimi-browser
 
 > DeepSeek Harness(DSH)宿主插件:让模型通过 Kimi WebBridge 驱动你的
 > **真实浏览器**——导航、快照、点击、填写、求值、截图、网络检查、标签页管理。
@@ -7,7 +7,7 @@
 
 ## 这是什么
 
-`dsh-webbridge` 是 [DeepSeek Harness](https://github.com/deepseek-ai)(DSH)
+`dsh-kimi-browser` 是 [DeepSeek Harness](https://github.com/deepseek-ai)(DSH)
 的宿主插件。它把 Kimi WebBridge 的本地守护进程桥接成 13 个 `webbridge_*`
 模型工具,让模型可以操作**用户自己的浏览器**——登录态、Cookie、已打开的
 标签页全保留——而不是无头浏览器。浏览器状态留在用户浏览器里,绝不进入
@@ -69,7 +69,7 @@ kimi-webbridge status   # 期望看到 "extension_connected": true
 
 ```bash
 # 装进官方 web profile(建议 pin 到 tag/commit 保证稳定):
-dsh plugin --profile web add github:dsh-external/dsh-webbridge#v0.2.0
+dsh plugin --profile web add github:dsh-external/dsh-kimi-browser#v0.2.0
 ```
 
 本包声明了 `dsh.bundle`,`dsh plugin add` 会把它追加为 profile 的 bundle
@@ -79,7 +79,7 @@ dsh plugin --profile web add github:dsh-external/dsh-webbridge#v0.2.0
 ### 与 DSH 内置版的关系
 
 DSH 官方的 `dsh-web-app` bundle 也内置了同名插件(`@deepseek-ai/dsh-webbridge`,
-行 id `webbridge`)。本仓库是独立开源版,分发名为 `@dsh-external/dsh-webbridge`:
+行 id `webbridge`)。本仓库是独立开源版,分发名为 `@dsh-external/dsh-kimi-browser`:
 安装后以**同 id 覆盖**内置版,使用本仓库的代码;不装则以内置版为准。两者
 工具行为一致,协议层相同——差异只在包的维护方。
 

@@ -1,5 +1,5 @@
 /**
- * dsh-webbridge host plugin: registers the Kimi WebBridge model tools
+ * dsh-kimi-browser host plugin: registers the Kimi WebBridge model tools
  * (browser control through the local kimi-webbridge daemon).
  *
  * The daemon is installed independently (`curl -fsSL
@@ -11,14 +11,16 @@
  * The plugin is host-only and non-destructive: it only registers tools on
  * the `tools` service through fiber-scoped effects, so disabling or removing
  * the plugin leaves the harness exactly as it was. It never touches the
- * agent loop, sessions, or any other seam.
+ * agent loop, sessions, or any other seam. The bundle's composition row keeps
+ * the `webbridge` id so installing it overrides the official built-in bundle
+ * of the same row instead of colliding with it.
  *
- * @module @dsh-external/dsh-webbridge
+ * @module @dsh-external/dsh-kimi-browser
  */
 import type { Context } from 'cordis';
 import z from 'schemastery';
 /** Stable plugin name used by loader diagnostics. */
-export declare const name = "dsh-webbridge";
+export declare const name = "dsh-kimi-browser";
 /** Services required by the plugin. */
 export declare const inject: string[];
 /** Plugin config: daemon address and per-call timeout budget. */
