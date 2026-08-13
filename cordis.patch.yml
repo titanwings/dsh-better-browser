@@ -1,11 +1,10 @@
 # The dsh-better-browser bundle patch: registers the Kimi WebBridge host plugin
 # into the profile.
 #
-# The row id `webbridge` deliberately matches the row the official
-# dsh-web-app bundle inserts for its built-in plugin. A later bundle layer
-# replaces an earlier row of the same id, so installing this external bundle
-# swaps the built-in plugin for this package's implementation when present,
-# and adds the row outright when it is not.
+# The row id `webbridge` is kept stable for existing profile overlays and the
+# `webbridge_*` protocol contract. Loader row ids must be unique: if another
+# bundle already inserts `webbridge`, remove or disable one of the two rows
+# before booting the profile.
 #
 # The plugin is host-only: it registers webbridge_* model tools on the `tools`
 # service and needs no client bundle.

@@ -76,12 +76,13 @@ dsh plugin --profile web add github:dsh-external/dsh-better-browser#v0.3.0
 层并自动注册插件——不需要手写任何 patch。装完重启 `dsh web`(production
 模式没有热更新,必须重启),刷新页面后模型即可看到 `webbridge_*` 工具。
 
-### 与 DSH 内置版的关系
+### 与 WebBridge 协议的关系
 
-DSH 官方的 `dsh-web-app` bundle 也内置了同名插件(`@deepseek-ai/dsh-webbridge`,
-行 id `webbridge`)。本仓库是独立开源版,分发名为 `@dsh-external/dsh-better-browser`:
-安装后以**同 id 覆盖**内置版,使用本仓库的代码;不装则以内置版为准。两者
-工具行为一致,协议层相同——差异只在包的维护方。
+本仓库分发名为 `@dsh-external/dsh-better-browser`，继续使用稳定的 `webbridge`
+组合行和 `webbridge_*` 工具协议。当前 DSH Web profile 不内置 WebBridge；本包
+会新增这一行。Cordis Loader 要求行 id 唯一，`insert` 不会覆盖同 id 插件：若
+其他 bundle 已经挂载 `webbridge`，必须先移除或禁用其中一个，否则 profile 会
+以重复行错误停止启动。
 
 ### 从旧名称升级
 

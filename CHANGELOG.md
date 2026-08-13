@@ -10,8 +10,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Renamed the product, repository, package, and plugin identity from
   `dsh-kimi-browser` to `dsh-better-browser`.
 - Kept the `webbridge` composition row, all `webbridge_*` tool names, daemon
-  protocol, and configuration fields stable so the plugin remains a drop-in
-  override for the official built-in WebBridge row.
+  protocol, and configuration fields stable for existing profile overlays and
+  callers.
+- Corrected the composition documentation: Loader row ids are unique and a
+  bundle `insert` does not override another `webbridge` row.
 - Documented the one-time profile migration from
   `@dsh-external/dsh-kimi-browser` to `@dsh-external/dsh-better-browser`.
 

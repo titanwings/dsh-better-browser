@@ -82,15 +82,15 @@ patch needed. Restart `dsh web` afterwards (production mode has no hot reload
 — a restart is required), refresh the page, and the `webbridge_*` tools
 become available to the model.
 
-### Relationship to the DSH built-in
+### Relationship to the WebBridge protocol
 
-DSH's official `dsh-web-app` bundle ships a built-in plugin of the same
-nature (`@deepseek-ai/dsh-webbridge`, row id `webbridge`). This repository is
-the independent open-source edition, distributed as
-`@dsh-external/dsh-better-browser`: installing it **overrides the built-in by the
-same row id** and uses this package's code; without it, the built-in applies.
-The tools behave identically — same protocol layer — the difference is only
-who maintains the package.
+This repository is distributed as `@dsh-external/dsh-better-browser` and keeps
+the stable `webbridge` composition row and `webbridge_*` tool protocol. The
+current DSH Web profile does not bundle WebBridge; this package adds that row.
+Cordis Loader row ids must be unique and `insert` does not replace an existing
+row: if another bundle already mounts `webbridge`, remove or disable one of
+the two before booting the profile, or startup fails with a duplicate-row
+error.
 
 ### Upgrading from the old name
 
