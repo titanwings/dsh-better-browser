@@ -5,7 +5,7 @@
 ### *Let your Agent use the real browser where you are already signed in.*
 
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-plugin-4D6BFE)](https://github.com/deepseek-ai)
-[![Version](https://img.shields.io/badge/version-0.3.2-4D6BFE)](package.json)
+[![Version](https://img.shields.io/badge/version-0.3.6-4D6BFE)](package.json)
 [![Node.js](https://img.shields.io/badge/Node.js-22.19%2B-4D6BFE)](package.json)
 [![License](https://img.shields.io/badge/license-BSD--3--Clause-4D6BFE)](LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/titanwings/dsh-better-browser?style=social)](https://github.com/titanwings/dsh-better-browser/stargazers)
@@ -119,7 +119,7 @@ only when it reports `"extension_connected": true`.
 ### 2. Install the DSH plugin
 
 ```bash
-dsh plugin --profile web add github:titanwings/dsh-better-browser#v0.3.5
+dsh plugin --profile web add github:titanwings/dsh-better-browser#v0.3.6
 ```
 
 Restart `dsh web` and refresh the page. The model can then see the
@@ -230,7 +230,7 @@ Profiles with the old package must remove it before installing the new version:
 
 ```bash
 dsh plugin --profile web remove @dsh-external/dsh-kimi-browser
-dsh plugin --profile web add github:titanwings/dsh-better-browser#v0.3.5
+dsh plugin --profile web add github:titanwings/dsh-better-browser#v0.3.6
 ```
 
 The `@dsh-external/dsh-better-browser` package identity, `webbridge` row id,

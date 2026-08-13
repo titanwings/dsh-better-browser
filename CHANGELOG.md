@@ -3,6 +3,16 @@
 All notable changes to `@dsh-external/dsh-better-browser` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.6] - 2026-08-14
+
+### Fixed
+
+- Prioritized action-critical evidence before bounded model-output truncation,
+  so accessibility trees, tab/network/evaluation results, and screenshot/PDF
+  paths remain visible even when an auxiliary daemon field is unusually large.
+- Added real DSH registry assertions for all six evidence-bearing action
+  families while retaining the 32,000-character output ceiling.
+
 ## [0.3.5] - 2026-08-14
 
 ### Fixed

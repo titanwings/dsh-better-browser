@@ -484,6 +484,25 @@ describe('webbridge tools', () => {
     expect(text).toContain('truncated')
   })
 
+  it('keeps action-critical evidence ahead of oversized auxiliary fields', () => {
+    const noise = 'x'.repeat(40_000)
+    const cases = [
+      [tools().snapshot, { noise, tree: [{ ref: '@e-critical' }] }, '@e-critical'],
+      [tools().listTabs, { noise, tabs: [{ url: 'https://critical.dev' }] }, 'https://critical.dev'],
+      [tools().network, { noise, requestId: 'critical-request' }, 'critical-request'],
+      [tools().evaluate, { noise, value: 'critical-evaluation' }, 'critical-evaluation'],
+      [tools().screenshot, { noise, path: '/tmp/kimi-webbridge-screenshots/critical.png' }, 'critical.png'],
+      [tools().saveAsPdf, { noise, path: '/tmp/kimi-webbridge-pdfs/critical.pdf' }, 'critical.pdf'],
+    ] as const
+    for (const [tool, detail, expected] of cases) {
+      const blocks = tool.output.render({}, { ok: true, summary: 'done', detail } as never)
+      const text = (blocks[0] as { text: string }).text
+      expect(text.length).toBeLessThanOrEqual(32_000)
+      expect(text).toContain(expected)
+      expect(text).toContain('truncated')
+    }
+  })
+
   it('uses the configured baseUrl for every call', async () => {
     await startFakeDaemon()
     respondWith = { ok: true, data: { success: true, url: 'https://c.dev' } }

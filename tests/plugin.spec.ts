@@ -112,28 +112,50 @@ describe('dsh-better-browser plugin', () => {
     })
   })
 
-  it('returns snapshot evidence in the real registry model-facing content', async () => {
+  it('returns action-critical evidence in the real registry model-facing content', async () => {
     await startFakeDaemon()
     server.removeAllListeners('request')
-    server.on('request', (_req, res) => {
-      res.writeHead(200, { 'content-type': 'application/json' })
-      res.end(JSON.stringify({
-        ok: true,
-        data: { url: 'https://wired.dev', tree: [{ ref: '@e42', role: 'button', name: 'Continue' }] },
-      }))
+    const noise = 'x'.repeat(40_000)
+    const dataByAction: Record<string, Record<string, unknown>> = {
+      snapshot: { noise, tree: [{ ref: '@e42', role: 'button', name: 'Continue' }] },
+      list_tabs: { noise, tabs: [{ tabId: 7, url: 'https://tabs.dev' }] },
+      network: { noise, requestId: 'network-request-7', responseBody: '{"ok":true}' },
+      evaluate: { noise, type: 'string', value: 'evaluated-through-registry' },
+      screenshot: { noise, path: '/tmp/kimi-webbridge-screenshots/registry.png' },
+      save_as_pdf: { noise, path: '/tmp/kimi-webbridge-pdfs/registry.pdf' },
+    }
+    server.on('request', (req, res) => {
+      const chunks: Buffer[] = []
+      req.on('data', (chunk: Buffer) => chunks.push(chunk))
+      req.on('end', () => {
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { action: string }
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ ok: true, data: dataByAction[body.action] }))
+      })
     })
     const { ctx } = await makeHarness({ baseUrl })
-    const result = await ctx.tools.execute({
-      callId: 'snapshot-model-content' as never,
-      name: 'webbridge_snapshot',
-      arguments: { session: 'evidence' },
-      signal: new AbortController().signal,
-    })
-    expect(result.isError).toBe(false)
-    expect(result.content).toHaveLength(1)
-    expect(result.content[0]).toMatchObject({ type: 'text' })
-    expect((result.content[0] as { text: string }).text).toContain('@e42')
-    expect((result.content[0] as { text: string }).text).toContain('Continue')
+    const cases = [
+      ['webbridge_snapshot', { session: 'evidence' }, '@e42'],
+      ['webbridge_list_tabs', { session: 'evidence' }, 'https://tabs.dev'],
+      ['webbridge_network', { session: 'evidence', cmd: 'detail', requestId: 'network-request-7' }, 'network-request-7'],
+      ['webbridge_evaluate', { session: 'evidence', code: 'document.title' }, 'evaluated-through-registry'],
+      ['webbridge_screenshot', { session: 'evidence' }, 'registry.png'],
+      ['webbridge_save_as_pdf', { session: 'evidence' }, 'registry.pdf'],
+    ] as const
+    for (const [toolName, arguments_, expected] of cases) {
+      const result = await ctx.tools.execute({
+        callId: `${toolName}-model-content` as never,
+        name: toolName,
+        arguments: arguments_,
+        signal: new AbortController().signal,
+      })
+      expect(result.isError).toBe(false)
+      expect(result.content).toHaveLength(1)
+      expect(result.content[0]).toMatchObject({ type: 'text' })
+      const text = (result.content[0] as { text: string }).text
+      expect(text).toContain(expected)
+      expect(text).toContain('truncated')
+    }
   })
 
   it('cancels an in-flight fetch through the real DSH tool registry signal', async () => {

@@ -50,6 +50,16 @@ export interface WebBridgeToolResult {
 
 const MODEL_OUTPUT_MAX_CHARS = 32_000
 
+/** Fields the next browser step needs even when an auxiliary payload is huge. */
+const MODEL_OUTPUT_PRIORITY: Partial<Record<WebBridgeAction, readonly string[]>> = {
+  snapshot: ['tree', 'snapshot', 'accessibilityTree', 'content', 'url', 'title'],
+  list_tabs: ['tabs'],
+  network: ['requestId', 'requests', 'request', 'response', 'responseBody', 'body', 'detail', 'capturing'],
+  evaluate: ['value', 'type'],
+  screenshot: ['path'],
+  save_as_pdf: ['path'],
+}
+
 const OUTPUT_SCHEMA = {
   type: 'object',
   additionalProperties: false,
@@ -66,11 +76,26 @@ const OUTPUT_SCHEMA = {
  * network evidence, or generated file path needed by the next tool call.
  */
 function modelOutput(action: WebBridgeAction, value: WebBridgeToolResult): string {
-  const detail = JSON.stringify(value.detail, null, 2)
+  const detail = JSON.stringify(prioritizeModelDetail(action, value.detail), null, 2)
   const full = `${value.summary}\n\nWebBridge ${action} detail:\n${detail}`
   if (full.length <= MODEL_OUTPUT_MAX_CHARS) return full
   const suffix = `\n… [truncated ${full.length - MODEL_OUTPUT_MAX_CHARS} characters]`
   return `${full.slice(0, MODEL_OUTPUT_MAX_CHARS - suffix.length)}${suffix}`
+}
+
+/** Preserve every daemon field while placing action-critical evidence first. */
+function prioritizeModelDetail(action: WebBridgeAction, detail: JsonValue): JsonValue {
+  if (detail === null || typeof detail !== 'object' || Array.isArray(detail)) return detail
+  const priority = MODEL_OUTPUT_PRIORITY[action]
+  if (priority === undefined) return detail
+  const rank = new Map(priority.map((key, index) => [key, index]))
+  return Object.fromEntries(
+    Object.entries(detail).sort(([left], [right]) => {
+      const leftRank = rank.get(left) ?? priority.length
+      const rightRank = rank.get(right) ?? priority.length
+      return leftRank - rightRank
+    }),
+  ) as JsonValue
 }
 
 /** Shared canonical schema with an action-aware Native/model projection. */
