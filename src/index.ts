@@ -19,8 +19,8 @@
  * @module @dsh-external/dsh-better-browser
  */
 
-import type { Context } from 'cordis'
-import z from 'schemastery'
+import type { Context } from '@deepseek-ai/cordis'
+import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-tools'
 import { validateClientOptions, WEBBRIDGE_DEFAULT_TIMEOUT_MS, WEBBRIDGE_DEFAULT_URL } from './client.ts'
 import type { WebBridgeClientOptions } from './client.ts'

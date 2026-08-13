@@ -18,8 +18,8 @@
  *
  * @module @dsh-external/dsh-better-browser
  */
-import type { Context } from 'cordis';
-import z from 'schemastery';
+import type { Context } from '@deepseek-ai/cordis';
+import z from '@deepseek-ai/schemastery';
 /** Stable plugin name used by loader diagnostics. */
 export declare const name = "dsh-better-browser";
 /** Services required by the plugin. */

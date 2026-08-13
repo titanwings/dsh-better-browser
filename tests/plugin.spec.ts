@@ -6,8 +6,8 @@
 
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { Context } from 'cordis'
-import { ToolRegistry } from '@deepseek-ai/dsh-tools'
+import { Context } from '@deepseek-ai/cordis'
+import ToolRuntime from '@deepseek-ai/dsh-tools'
 import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt'
 import { afterEach, describe, expect, it } from 'vitest'
 import { apply, Config, name } from '../src/index.ts'
@@ -47,7 +47,7 @@ const plugin = { name, inject: ['tools'], apply }
 async function makeHarness(config: Record<string, unknown> = {}) {
   const ctx = new Context()
   await ctx.plugin(SystemPrompt, {})
-  await ctx.plugin(ToolRegistry, { mode: 'native' })
+  await ctx.plugin(ToolRuntime, { mode: 'native' })
   const fiber = await ctx.plugin(plugin, config)
   return { ctx, fiber }
 }
@@ -104,18 +104,18 @@ describe('dsh-better-browser plugin', () => {
   it('fails loud on a malformed baseUrl at mount time', async () => {
     const ctx = new Context()
     await ctx.plugin(SystemPrompt, {})
-    await ctx.plugin(ToolRegistry, { mode: 'native' })
+    await ctx.plugin(ToolRuntime, { mode: 'native' })
     await expect(ctx.plugin(plugin, { baseUrl: 'ftp://nope' })).rejects.toThrow(/baseUrl/)
   })
 
   it('fails loud on a non-positive timeout at mount time', async () => {
     const ctx = new Context()
     await ctx.plugin(SystemPrompt, {})
-    await ctx.plugin(ToolRegistry, { mode: 'native' })
+    await ctx.plugin(ToolRuntime, { mode: 'native' })
     await expect(ctx.plugin(plugin, { timeoutMs: 0 })).rejects.toThrow(/timeoutMs/)
   })
 
-  it('the schemastery Config applies defaults', () => {
+  it('the DSH Schemastery Config applies defaults', () => {
     const resolved = Config({})
     expect(resolved.baseUrl).toBe('http://127.0.0.1:10086')
     expect(resolved.timeoutMs).toBe(30_000)

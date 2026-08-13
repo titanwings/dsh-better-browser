@@ -3,6 +3,17 @@
 All notable changes to `@dsh-external/dsh-better-browser` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.2] - 2026-08-13
+
+### Fixed
+
+- Migrated the Cordis and Schemastery runtime peers to the official
+  `@deepseek-ai/*` package names used by the latest DeepSeek Harness profile.
+  The bundle now mounts as an active Loader entry instead of failing module
+  resolution during Host startup.
+- Updated the real Loader composition test and build fallback probes to use
+  the same scoped runtime contract as the installed plugin.
+
 ## [0.3.1] - 2026-08-13
 
 ### Changed

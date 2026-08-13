@@ -2,8 +2,9 @@
 /**
  * Build the @dsh-external/dsh-better-browser bundle.
  *
- * Peer dependencies (cordis, @deepseek-ai/dsh-*) resolve from the running
- * DSH's module fallback (`$DSH_HOME/profiles/node_modules`), the flat
+ * Peer dependencies (`@deepseek-ai/cordis`, `@deepseek-ai/schemastery`, and
+ * `@deepseek-ai/dsh-*`) resolve from the running DSH's module fallback
+ * (`$DSH_HOME/profiles/node_modules`), the flat
  * dependency closure `healProfilesModuleFallback` maintains — or from a DSH
  * source checkout's `apps/cli/node_modules` when `DSH_CHECKOUT` is set.
  * Toolchain binaries (tsc, tsdown) come from the DSH source checkout when
@@ -47,13 +48,13 @@ function resolveFallback() {
     ? resolve(process.env.DSH_HOME)
     : join(process.env.HOME ?? '.', '.dsh')
   const fallback = join(home, 'profiles', 'node_modules')
-  return existsSync(join(fallback, 'cordis')) ? fallback : undefined
+  return existsSync(join(fallback, '@deepseek-ai', 'cordis')) ? fallback : undefined
 }
 
 function resolveCliModules(checkout) {
   if (checkout === undefined) return undefined
   const cli = join(checkout, 'apps', 'cli', 'node_modules')
-  return existsSync(join(cli, 'cordis')) ? cli : undefined
+  return existsSync(join(cli, '@deepseek-ai', 'cordis')) ? cli : undefined
 }
 
 const checkout = resolveCheckout()

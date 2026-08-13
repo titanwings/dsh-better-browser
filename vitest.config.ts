@@ -2,7 +2,7 @@
  * Vitest configuration for @dsh-external/dsh-better-browser.
  *
  * The DSH official packages are not on the public npm registry; tests resolve
- * every `@deepseek-ai/*` and `cordis` import to a DSH source checkout through
+ * every `@deepseek-ai/*` import to a DSH source checkout through
  * `.dsh/alias.json` (generated from the checkout by `scripts/dev-env.mjs`,
  * which `pnpm test` runs first).
  */

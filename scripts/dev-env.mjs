@@ -2,16 +2,17 @@
 /**
  * Prepare the local dev environment for @dsh-external/dsh-better-browser.
  *
- * The DSH official packages (@deepseek-ai/dsh-*, cordis) are not published to
- * the public npm registry, so this plugin cannot `pnpm install` them. Dev and
- * test tooling instead resolves against a DSH source checkout:
+ * The DSH official packages (`@deepseek-ai/dsh-*` and the rescoped Cordis
+ * packages) are not published to the public npm registry, so this plugin
+ * cannot `pnpm install` them. Dev and test tooling instead resolves against a
+ * DSH source checkout:
  *
  * 1. `node_modules` gets symlinks for the toolchain (vitest,
  *    vite-tsconfig-paths, typescript, @types/node, .bin entries) taken from
  *    the checkout's own node_modules.
  * 2. `.dsh/tsconfig.paths.json` is generated from the checkout's
  *    `tsconfig.base.json` paths map (absolute-ized), so tsc resolves every
- *    `@deepseek-ai/*` and `cordis` import to the checkout's `src` (source
+ *    `@deepseek-ai/*` import to the checkout's `src` (source
  *    plane, never stale `lib/`).
  * 3. `.dsh/alias.json` maps every concrete package name to its source entry
  *    for vite/vitest `resolve.alias`.

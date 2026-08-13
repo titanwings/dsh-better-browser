@@ -5,7 +5,7 @@
 ### *让 Agent 使用你已经登录的真实浏览器。*
 
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-plugin-4D6BFE)](https://github.com/deepseek-ai)
-[![Version](https://img.shields.io/badge/version-0.3.1-4D6BFE)](package.json)
+[![Version](https://img.shields.io/badge/version-0.3.2-4D6BFE)](package.json)
 [![Node.js](https://img.shields.io/badge/Node.js-22.19%2B-4D6BFE)](package.json)
 [![License](https://img.shields.io/badge/license-BSD--3--Clause-4D6BFE)](LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/titanwings/dsh-better-browser?style=social)](https://github.com/titanwings/dsh-better-browser/stargazers)
@@ -109,7 +109,7 @@ kimi-webbridge status   # 期望看到 "extension_connected": true
 ### 2. 安装 DSH 插件
 
 ```bash
-dsh plugin --profile web add github:titanwings/dsh-better-browser#v0.3.1
+dsh plugin --profile web add github:titanwings/dsh-better-browser#v0.3.2
 ```
 
 重启 `dsh web` 并刷新页面。模型随后即可看到 `webbridge_*` 工具。守护进程未
@@ -206,7 +206,7 @@ navigate → snapshot → click/fill → snapshot → screenshot/network
 
 ```bash
 dsh plugin --profile web remove @dsh-external/dsh-kimi-browser
-dsh plugin --profile web add github:titanwings/dsh-better-browser#v0.3.1
+dsh plugin --profile web add github:titanwings/dsh-better-browser#v0.3.2
 ```
 
 `@dsh-external/dsh-better-browser` 包身份、`webbridge` 行 id、全部工具名和配置字段

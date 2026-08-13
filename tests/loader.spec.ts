@@ -17,9 +17,9 @@ import { tmpdir } from 'node:os'
 import { existsSync, readlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { Context } from 'cordis'
-import Loader from '@cordisjs/plugin-loader'
-import Include from '@cordisjs/plugin-include'
+import { Context } from '@deepseek-ai/cordis'
+import Include from '@deepseek-ai/cordis-plugin-include'
+import Loader from '@deepseek-ai/cordis-plugin-loader'
 import { afterEach, describe, expect, it } from 'vitest'
 import { WEBBRIDGE_TOOL_NAMES } from '../src/tools.ts'
 
@@ -65,7 +65,7 @@ describe.skipIf(!existsSync(BUILT_PLUGIN) || !existsSync(DSH_CHECKOUT))(
         root = await mkdtemp(join(tmpdir(), 'dsh-better-browser-loader-'))
         await writeFile(join(root, 'cordis.yml'), [
           '- id: timer',
-          "  name: '@cordisjs/plugin-timer'",
+          "  name: '@deepseek-ai/cordis-plugin-timer'",
           '- id: system-prompt',
           "  name: '@deepseek-ai/dsh-system-prompt'",
           '- id: tools',
@@ -81,7 +81,7 @@ describe.skipIf(!existsSync(BUILT_PLUGIN) || !existsSync(DSH_CHECKOUT))(
           ['@dsh-external/dsh-better-browser', BUILT_PLUGIN],
           ['@deepseek-ai/dsh-tools', join(DSH_CHECKOUT, 'packages/core/tools/lib/index.js')],
           ['@deepseek-ai/dsh-system-prompt', join(DSH_CHECKOUT, 'packages/core/system-prompt/lib/index.js')],
-          ['@cordisjs/plugin-timer', join(DSH_CHECKOUT, 'vendor/timer/lib/types/index.js')],
+          ['@deepseek-ai/cordis-plugin-timer', join(DSH_CHECKOUT, 'vendor/timer/lib/index.js')],
         ])
 
         const harness = new Context()
