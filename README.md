@@ -35,6 +35,10 @@
 
 [English](README.en.md) · **简体中文**
 
+<br>
+
+![dsh-better-browser：让 Agent 使用真实浏览器](docs/social-preview.png)
+
 </div>
 
 ---

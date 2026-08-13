@@ -35,6 +35,10 @@ DSH owns the model tools; browser state remains in the browser.
 
 **English** · [简体中文](README.md)
 
+<br>
+
+![dsh-better-browser: your real browser, Agent-ready](docs/social-preview.png)
+
 </div>
 
 ---
