@@ -173,10 +173,13 @@ describe('dsh-better-browser plugin', () => {
     expect(result).toMatchObject({
       isError: true,
       error: {
-        message: 'no extension connected',
+        message: 'tool_error: no extension connected',
         info: { name: 'WebBridgeError', code: 'tool_error' },
       },
     })
+    expect(result.content).toHaveLength(1)
+    expect(result.content[0]).toMatchObject({ type: 'text' })
+    expect((result.content[0] as { text: string }).text).toContain('tool_error')
   })
 
   it('accepts a custom timeoutMs through the config and wires it onto every tool', async () => {

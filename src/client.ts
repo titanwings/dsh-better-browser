@@ -50,15 +50,20 @@ export interface WebBridgeClientOptions {
 /** A rejected daemon call (transport, HTTP, or daemon-level rejection). */
 export class WebBridgeError extends HarnessError {
   readonly action: WebBridgeAction
+  /** Original human-readable daemon/transport detail without the code prefix. */
+  readonly detail: string
 
   constructor(
     message: string,
     code: string,
     action: WebBridgeAction,
   ) {
-    super(message, code)
+    // DSH retains `code` structurally for policy and replay, while the model
+    // sees the Error message. Prefix it once so both surfaces remain useful.
+    super(`${code}: ${message}`, code)
     this.name = 'WebBridgeError'
     this.action = action
+    this.detail = message
   }
 }
 

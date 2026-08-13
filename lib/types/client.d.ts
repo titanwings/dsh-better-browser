@@ -31,6 +31,8 @@ export interface WebBridgeClientOptions {
 /** A rejected daemon call (transport, HTTP, or daemon-level rejection). */
 export declare class WebBridgeError extends HarnessError {
     readonly action: WebBridgeAction;
+    /** Original human-readable daemon/transport detail without the code prefix. */
+    readonly detail: string;
     constructor(message: string, code: string, action: WebBridgeAction);
 }
 /** Successful daemon payload (`data` is action-specific). */

@@ -80,7 +80,8 @@ describe('webbridgeCommand', () => {
       name: 'WebBridgeError',
       code: 'tool_error',
       action: 'navigate',
-      message: 'no extension connected',
+      message: 'tool_error: no extension connected',
+      detail: 'no extension connected',
     })
   })
 
@@ -211,7 +212,8 @@ describe.skipIf(process.env.KIMI_WEBBRIDGE_IT !== '1')('real daemon integration'
       await expect(call).rejects.toMatchObject({
         name: 'WebBridgeError',
         code: 'tool_error',
-        message: 'no extension connected',
+        message: 'tool_error: no extension connected',
+        detail: 'no extension connected',
       })
       return
     }

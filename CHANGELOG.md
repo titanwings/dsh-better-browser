@@ -3,6 +3,13 @@
 All notable changes to `@dsh-external/dsh-better-browser` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.5] - 2026-08-14
+
+### Fixed
+
+- Included the stable WebBridge error code in model-visible failure text while
+  retaining the same code as structured `HarnessError` metadata.
+
 ## [0.3.4] - 2026-08-14
 
 ### Fixed

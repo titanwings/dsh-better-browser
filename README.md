@@ -109,7 +109,7 @@ kimi-webbridge status   # 期望看到 "extension_connected": true
 ### 2. 安装 DSH 插件
 
 ```bash
-dsh plugin --profile web add github:titanwings/dsh-better-browser#v0.3.4
+dsh plugin --profile web add github:titanwings/dsh-better-browser#v0.3.5
 ```
 
 重启 `dsh web` 并刷新页面。模型随后即可看到 `webbridge_*` 工具。守护进程未
@@ -211,7 +211,7 @@ navigate → snapshot → click/fill → snapshot → screenshot/network
 
 ```bash
 dsh plugin --profile web remove @dsh-external/dsh-kimi-browser
-dsh plugin --profile web add github:titanwings/dsh-better-browser#v0.3.4
+dsh plugin --profile web add github:titanwings/dsh-better-browser#v0.3.5
 ```
 
 `@dsh-external/dsh-better-browser` 包身份、`webbridge` 行 id、全部工具名和配置字段
