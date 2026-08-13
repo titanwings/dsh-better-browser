@@ -5,6 +5,7 @@
  */
 
 import { createServer } from 'node:http'
+import { readFileSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import { Context } from '@deepseek-ai/cordis'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
@@ -60,6 +61,16 @@ async function makeHarness(config: Record<string, unknown> = {}) {
 }
 
 describe('dsh-better-browser plugin', () => {
+  it('marks Harness-provided platform peers optional for profile installs', () => {
+    const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
+      peerDependencies: Record<string, string>
+      peerDependenciesMeta?: Record<string, { optional?: boolean }>
+    }
+    for (const dependency of Object.keys(manifest.peerDependencies)) {
+      expect(manifest.peerDependenciesMeta?.[dependency]?.optional).toBe(true)
+    }
+  })
+
   it('declares the canonical plugin identity and inject list', () => {
     expect(name).toBe('dsh-better-browser')
     expect(apply).toBeTypeOf('function')

@@ -113,7 +113,7 @@ the local daemon.
 ### 2. Install the DSH plugin
 
 ```bash
-dsh plugin --profile web add github:titanwings/dsh-better-browser#v0.3.3
+dsh plugin --profile web add github:titanwings/dsh-better-browser#v0.3.4
 ```
 
 Restart `dsh web` and refresh the page. The model can then see the
@@ -224,7 +224,7 @@ Profiles with the old package must remove it before installing the new version:
 
 ```bash
 dsh plugin --profile web remove @dsh-external/dsh-kimi-browser
-dsh plugin --profile web add github:titanwings/dsh-better-browser#v0.3.3
+dsh plugin --profile web add github:titanwings/dsh-better-browser#v0.3.4
 ```
 
 The `@dsh-external/dsh-better-browser` package identity, `webbridge` row id,
