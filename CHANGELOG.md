@@ -3,6 +3,16 @@
 All notable changes to `@dsh-external/dsh-better-browser` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.1] - 2026-08-13
+
+### Changed
+
+- Published the source repository under `titanwings/dsh-better-browser` while
+  keeping the `@dsh-external/dsh-better-browser` package and Cordis bundle
+  identity stable.
+- Marked compiled runtime bundles as generated for accurate GitHub language
+  statistics.
+
 ## [0.3.0] - 2026-08-13
 
 ### Changed

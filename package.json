@@ -1,6 +1,6 @@
 {
   "name": "@dsh-external/dsh-better-browser",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Better Browser for DeepSeek Harness: drive the user's real browser through Kimi WebBridge with navigation, snapshots, interaction, screenshots, network inspection, and tab management",
   "type": "module",
   "main": "./lib/index.js",
@@ -22,12 +22,12 @@
   "license": "BSD-3-Clause",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/dsh-external/dsh-better-browser.git"
+    "url": "git+https://github.com/titanwings/dsh-better-browser.git"
   },
   "bugs": {
-    "url": "https://github.com/dsh-external/dsh-better-browser/issues"
+    "url": "https://github.com/titanwings/dsh-better-browser/issues"
   },
-  "homepage": "https://github.com/dsh-external/dsh-better-browser#readme",
+  "homepage": "https://github.com/titanwings/dsh-better-browser#readme",
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
