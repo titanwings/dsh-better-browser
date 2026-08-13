@@ -3,6 +3,20 @@
 All notable changes to `@dsh-external/dsh-better-browser` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.3] - 2026-08-13
+
+### Fixed
+
+- Forwarded DSH turn cancellation through all thirteen tools and the daemon
+  response body read, while preserving structured WebBridge error codes such
+  as `tool_error: no extension connected`.
+- Restored the model-visible accessibility tree, tab/network evidence,
+  evaluation values, and screenshot/PDF paths with an explicit 32,000-character
+  output bound.
+- Restricted navigation to HTTP(S), uploads to canonical files inside the
+  calling Agent workspace, and daemon output paths to its dedicated temporary
+  directories.
+
 ## [0.3.2] - 2026-08-13
 
 ### Fixed

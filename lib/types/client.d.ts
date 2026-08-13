@@ -8,12 +8,13 @@
  * `{ok:true, data}` on success and `{ok:false, error:{code,message}}` on
  * failure (extension not connected, unknown action, page errors, ...).
  *
- * This module is transport-only: it knows nothing about DSH, tools, or the
- * model. Every failure path throws a typed {@link WebBridgeError} so callers
- * can surface the daemon's own error code verbatim.
+ * This module is transport-only: it knows nothing about tools or the model.
+ * Every failure path throws a typed DSH {@link WebBridgeError} so the tool
+ * registry can retain the daemon's own error code verbatim.
  *
  * @module @dsh-external/dsh-better-browser
  */
+import { HarnessError } from '@deepseek-ai/dsh-llm';
 /** Daemon base URL when the plugin config does not override it. */
 export declare const WEBBRIDGE_DEFAULT_URL = "http://127.0.0.1:10086";
 /** Default per-call timeout budget (ms) for one daemon round-trip. */
@@ -28,8 +29,7 @@ export interface WebBridgeClientOptions {
     readonly timeoutMs?: number;
 }
 /** A rejected daemon call (transport, HTTP, or daemon-level rejection). */
-export declare class WebBridgeError extends Error {
-    readonly code: string;
+export declare class WebBridgeError extends HarnessError {
     readonly action: WebBridgeAction;
     constructor(message: string, code: string, action: WebBridgeAction);
 }
@@ -48,6 +48,7 @@ export declare function validateClientOptions(options: WebBridgeClientOptions): 
  * @param args - action-specific arguments.
  * @param session - task/session label grouping this call's tabs.
  * @param options - resolved client options (see {@link validateClientOptions}).
+ * @param callerSignal - caller/turn cancellation fused with the local timeout.
  * @returns The daemon's `data` payload on success.
  */
-export declare function webbridgeCommand(action: WebBridgeAction, args: Record<string, unknown>, session: string, options?: WebBridgeClientOptions): Promise<WebBridgeOk['data']>;
+export declare function webbridgeCommand(action: WebBridgeAction, args: Record<string, unknown>, session: string, options?: WebBridgeClientOptions, callerSignal?: AbortSignal): Promise<WebBridgeOk['data']>;

@@ -15,11 +15,14 @@
  * @module @dsh-external/dsh-better-browser
  */
 
-import { defineTool } from '@deepseek-ai/dsh-tools'
+import { realpath, stat } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { isAbsolute, relative, resolve, sep } from 'node:path'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import type { JsonValue } from '@deepseek-ai/dsh-session'
+import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { ToolCallView } from '@deepseek-ai/dsh-tools'
-import { webbridgeCommand, WEBBRIDGE_DEFAULT_TIMEOUT_MS } from './client.ts'
+import { WebBridgeError, webbridgeCommand, WEBBRIDGE_DEFAULT_TIMEOUT_MS } from './client.ts'
 import type { WebBridgeAction, WebBridgeClientOptions } from './client.ts'
 
 /** Session label the model passes with every call (one task = one group). */
@@ -45,22 +48,41 @@ export interface WebBridgeToolResult {
   detail: JsonValue
 }
 
-/** Shared output: the daemon's raw JSON payload plus a readable summary. */
-const RAW_OUTPUT = {
-  schema: {
-    type: 'object',
-    additionalProperties: false,
-    properties: {
-      ok: { type: 'boolean' },
-      summary: { type: 'string' },
-      detail: { type: 'json' },
-    },
+const MODEL_OUTPUT_MAX_CHARS = 32_000
+
+const OUTPUT_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    ok: { type: 'boolean' },
+    summary: { type: 'string' },
+    detail: { type: 'json' },
   },
-  render: (_args: unknown, value: WebBridgeToolResult): ContentBlock[] => [{
-    type: 'text',
-    text: value.summary,
-  }],
 } as const
+
+/**
+ * Keep the canonical daemon payload visible to the Agent. The compact summary
+ * is useful in cards, but it cannot replace the accessibility tree, tab list,
+ * network evidence, or generated file path needed by the next tool call.
+ */
+function modelOutput(action: WebBridgeAction, value: WebBridgeToolResult): string {
+  const detail = JSON.stringify(value.detail, null, 2)
+  const full = `${value.summary}\n\nWebBridge ${action} detail:\n${detail}`
+  if (full.length <= MODEL_OUTPUT_MAX_CHARS) return full
+  const suffix = `\n… [truncated ${full.length - MODEL_OUTPUT_MAX_CHARS} characters]`
+  return `${full.slice(0, MODEL_OUTPUT_MAX_CHARS - suffix.length)}${suffix}`
+}
+
+/** Shared canonical schema with an action-aware Native/model projection. */
+function toolOutput(action: WebBridgeAction) {
+  return {
+    schema: OUTPUT_SCHEMA,
+    render: (_args: unknown, value: WebBridgeToolResult): ContentBlock[] => [{
+      type: 'text',
+      text: modelOutput(action, value),
+    }],
+  } as const
+}
 
 /** Shared call presentation: a generic card with the action title. */
 function present(title: string): (args: Record<string, unknown>) => ToolCallView {
@@ -73,9 +95,100 @@ async function run(
   args: Record<string, unknown>,
   session: string,
   options: WebBridgeClientOptions,
+  signal: AbortSignal,
 ): Promise<WebBridgeToolResult> {
-  const data = await webbridgeCommand(action, args, session, options)
+  if (session.trim() === '') {
+    throw new WebBridgeError('webbridge session must be a non-empty string', 'invalid_argument', action)
+  }
+  const data = await webbridgeCommand(action, args, session, options, signal)
+  if ((action === 'screenshot' || action === 'save_as_pdf') && data.path !== undefined
+    && (typeof data.path !== 'string' || !safeOutputPath(action, data.path))) {
+    throw new WebBridgeError(
+      `kimi-webbridge daemon returned an unsafe ${action} path`,
+      'bad_response',
+      action,
+    )
+  }
   return { ok: true, summary: compactSummary(data), detail: data as JsonValue }
+}
+
+/** Accept output only from the daemon's dedicated temp directory. */
+function safeOutputPath(action: 'screenshot' | 'save_as_pdf', value: string): boolean {
+  if (!isAbsolute(value)) return false
+  const directory = action === 'screenshot' ? 'kimi-webbridge-screenshots' : 'kimi-webbridge-pdfs'
+  const roots = [resolve(tmpdir(), directory)]
+  // The daemon documentation uses /tmp while macOS commonly exposes the same
+  // temp area through TMPDIR or /private/tmp; accept those dedicated aliases.
+  if (sep === '/') roots.push(resolve('/tmp', directory), resolve('/private/tmp', directory))
+  const target = resolve(value)
+  return roots.some((root) => {
+    const child = relative(root, target)
+    return child !== '' && child !== '..' && !child.startsWith(`..${sep}`) && !isAbsolute(child)
+  })
+}
+
+/** Keep browser navigation on web origins; never expose local/script schemes. */
+function webUrl(value: string, action: 'navigate' | 'find_tab'): string {
+  let parsed: URL
+  try {
+    parsed = new URL(value)
+  } catch {
+    throw new WebBridgeError(`${action} URL must be an absolute http(s) URL`, 'invalid_argument', action)
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new WebBridgeError(`${action} URL must be an absolute http(s) URL`, 'invalid_argument', action)
+  }
+  return value
+}
+
+/** Validate host paths before handing them to the privileged browser bridge. */
+async function uploadFiles(values: readonly string[], workspace: string | undefined): Promise<string[]> {
+  if (values.length === 0) {
+    throw new WebBridgeError('upload requires at least one file', 'invalid_argument', 'upload')
+  }
+  if (workspace === undefined || workspace.trim() === '' || !isAbsolute(workspace)) {
+    throw new WebBridgeError('upload requires a calling Agent workspace', 'invalid_argument', 'upload')
+  }
+  let workspaceRoot: string
+  try {
+    workspaceRoot = await realpath(workspace)
+  } catch {
+    throw new WebBridgeError('upload Agent workspace is unavailable', 'invalid_argument', 'upload')
+  }
+  const files = [...values]
+  for (const file of files) {
+    if (!isAbsolute(file)) {
+      throw new WebBridgeError(`upload path must be absolute: ${JSON.stringify(file)}`, 'invalid_argument', 'upload')
+    }
+    let info
+    let canonicalFile: string
+    try {
+      info = await stat(file)
+      canonicalFile = await realpath(file)
+    } catch {
+      throw new WebBridgeError(`upload file does not exist: ${JSON.stringify(file)}`, 'invalid_argument', 'upload')
+    }
+    if (!info.isFile()) {
+      throw new WebBridgeError(`upload path is not a file: ${JSON.stringify(file)}`, 'invalid_argument', 'upload')
+    }
+    const child = relative(workspaceRoot, canonicalFile)
+    if (child === '..' || child.startsWith(`..${sep}`) || isAbsolute(child)) {
+      throw new WebBridgeError(`upload file is outside the Agent workspace: ${JSON.stringify(file)}`, 'invalid_argument', 'upload')
+    }
+  }
+  return files
+}
+
+/** A PDF name is a basename, never a path interpreted by the daemon. */
+function pdfFileName(value: string): string {
+  const hasControlCharacter = [...value].some((character) => {
+    const code = character.charCodeAt(0)
+    return code < 32 || code === 127
+  })
+  if (value.trim() === '' || value === '.' || value === '..' || /[\\/]/.test(value) || hasControlCharacter) {
+    throw new WebBridgeError('PDF file_name must be a safe basename', 'invalid_argument', 'save_as_pdf')
+  }
+  return value
 }
 
 /** Build a compact one-line summary from an action payload. */
@@ -109,13 +222,13 @@ export function webbridgeTools(options: WebBridgeClientOptions = {}) {
       newTab: { type: 'boolean', description: 'Open in a new tab (default false).' },
       group_title: { type: 'string', description: 'Human-readable label for the tab group, set on the first navigate of a task.' },
     },
-    output: RAW_OUTPUT,
+    output: toolOutput('navigate'),
     presentCall: present('Open in browser'),
-    execute: async args => run('navigate', {
-      url: String(args.url),
+    execute: async (args, exec) => run('navigate', {
+      url: webUrl(String(args.url), 'navigate'),
       ...(args.newTab === true ? { newTab: true } : {}),
       ...(typeof args.group_title === 'string' && args.group_title !== '' ? { group_title: args.group_title } : {}),
-    }, String(args.session), options),
+    }, String(args.session), options, exec.signal),
   })
 
   const findTab = defineTool({
@@ -133,12 +246,12 @@ export function webbridgeTools(options: WebBridgeClientOptions = {}) {
       url: { type: 'string', required: true, description: 'Full URL of the tab to select.' },
       active: { type: 'boolean', description: 'Borrow the tab the user is currently viewing (default false).' },
     },
-    output: RAW_OUTPUT,
+    output: toolOutput('find_tab'),
     presentCall: present('Select browser tab'),
-    execute: async args => run('find_tab', {
-      url: String(args.url),
+    execute: async (args, exec) => run('find_tab', {
+      url: webUrl(String(args.url), 'find_tab'),
       ...(args.active === true ? { active: true } : {}),
-    }, String(args.session), options),
+    }, String(args.session), options, exec.signal),
   })
 
   const snapshot = defineTool({
@@ -152,9 +265,9 @@ export function webbridgeTools(options: WebBridgeClientOptions = {}) {
       '@e refs survive CSS class hash changes.',
     ].join(' '),
     parameters: { ...SESSION_ARG },
-    output: RAW_OUTPUT,
+    output: toolOutput('snapshot'),
     presentCall: present('Snapshot page'),
-    execute: async args => run('snapshot', {}, String(args.session), options),
+    execute: async (args, exec) => run('snapshot', {}, String(args.session), options, exec.signal),
   })
 
   const click = defineTool({
@@ -170,9 +283,9 @@ export function webbridgeTools(options: WebBridgeClientOptions = {}) {
       ...SESSION_ARG,
       selector: { type: 'string', required: true, description: '@e ref from snapshot or a CSS selector.' },
     },
-    output: RAW_OUTPUT,
+    output: toolOutput('click'),
     presentCall: present('Click element'),
-    execute: async args => run('click', { selector: String(args.selector) }, String(args.session), options),
+    execute: async (args, exec) => run('click', { selector: String(args.selector) }, String(args.session), options, exec.signal),
   })
 
   const fill = defineTool({
@@ -189,9 +302,9 @@ export function webbridgeTools(options: WebBridgeClientOptions = {}) {
       selector: { type: 'string', required: true, description: '@e ref from snapshot or a CSS selector.' },
       value: { type: 'string', required: true, description: 'Text to insert.' },
     },
-    output: RAW_OUTPUT,
+    output: toolOutput('fill'),
     presentCall: present('Fill input'),
-    execute: async args => run('fill', { selector: String(args.selector), value: String(args.value) }, String(args.session), options),
+    execute: async (args, exec) => run('fill', { selector: String(args.selector), value: String(args.value) }, String(args.session), options, exec.signal),
   })
 
   const evaluate = defineTool({
@@ -207,9 +320,9 @@ export function webbridgeTools(options: WebBridgeClientOptions = {}) {
       ...SESSION_ARG,
       code: { type: 'string', required: true, description: 'JavaScript expression to evaluate (compact, no formatting whitespace).' },
     },
-    output: RAW_OUTPUT,
+    output: toolOutput('evaluate'),
     presentCall: present('Evaluate JS'),
-    execute: async args => run('evaluate', { code: String(args.code) }, String(args.session), options),
+    execute: async (args, exec) => run('evaluate', { code: String(args.code) }, String(args.session), options, exec.signal),
   })
 
   const screenshot = defineTool({
@@ -223,17 +336,22 @@ export function webbridgeTools(options: WebBridgeClientOptions = {}) {
     ].join(' '),
     parameters: {
       ...SESSION_ARG,
-      format: { type: 'string', description: 'png (default) or jpeg.' },
+      format: { type: 'string', enum: ['png', 'jpeg'], description: 'png (default) or jpeg.' },
       quality: { type: 'integer', description: 'JPEG quality 0-100 (default 80).' },
       selector: { type: 'string', description: '@e ref or CSS selector to capture just that element.' },
     },
-    output: RAW_OUTPUT,
+    output: toolOutput('screenshot'),
     presentCall: present('Screenshot page'),
-    execute: async args => run('screenshot', {
-      ...(typeof args.format === 'string' ? { format: args.format } : {}),
-      ...(typeof args.quality === 'number' ? { quality: args.quality } : {}),
-      ...(typeof args.selector === 'string' && args.selector !== '' ? { selector: args.selector } : {}),
-    }, String(args.session), options),
+    execute: async (args, exec) => {
+      if (typeof args.quality === 'number' && (!Number.isInteger(args.quality) || args.quality < 0 || args.quality > 100)) {
+        throw new WebBridgeError('screenshot quality must be an integer from 0 to 100', 'invalid_argument', 'screenshot')
+      }
+      return run('screenshot', {
+        ...(typeof args.format === 'string' ? { format: args.format } : {}),
+        ...(typeof args.quality === 'number' ? { quality: args.quality } : {}),
+        ...(typeof args.selector === 'string' && args.selector !== '' ? { selector: args.selector } : {}),
+      }, String(args.session), options, exec.signal)
+    },
   })
 
   const listTabs = defineTool({
@@ -242,9 +360,9 @@ export function webbridgeTools(options: WebBridgeClientOptions = {}) {
     name: 'webbridge_list_tabs',
     description: 'List the tabs opened in this task session (tabId, url, title, active).',
     parameters: { ...SESSION_ARG },
-    output: RAW_OUTPUT,
+    output: toolOutput('list_tabs'),
     presentCall: present('List session tabs'),
-    execute: async args => run('list_tabs', {}, String(args.session), options),
+    execute: async (args, exec) => run('list_tabs', {}, String(args.session), options, exec.signal),
   })
 
   const network = defineTool({
@@ -262,13 +380,13 @@ export function webbridgeTools(options: WebBridgeClientOptions = {}) {
       filter: { type: 'string', description: 'URL filter for start/list.' },
       requestId: { type: 'string', description: 'requestId for detail.' },
     },
-    output: RAW_OUTPUT,
+    output: toolOutput('network'),
     presentCall: present('Inspect network'),
-    execute: async args => run('network', {
+    execute: async (args, exec) => run('network', {
       cmd: String(args.cmd),
       ...(typeof args.filter === 'string' && args.filter !== '' ? { filter: args.filter } : {}),
       ...(typeof args.requestId === 'string' && args.requestId !== '' ? { requestId: args.requestId } : {}),
-    }, String(args.session), options),
+    }, String(args.session), options, exec.signal),
   })
 
   const closeTab = defineTool({
@@ -277,9 +395,9 @@ export function webbridgeTools(options: WebBridgeClientOptions = {}) {
     name: 'webbridge_close_tab',
     description: 'Close the current tab of this task session.',
     parameters: { ...SESSION_ARG },
-    output: RAW_OUTPUT,
+    output: toolOutput('close_tab'),
     presentCall: present('Close session tab'),
-    execute: async args => run('close_tab', {}, String(args.session), options),
+    execute: async (args, exec) => run('close_tab', {}, String(args.session), options, exec.signal),
   })
 
   const closeSession = defineTool({
@@ -293,9 +411,9 @@ export function webbridgeTools(options: WebBridgeClientOptions = {}) {
       'automatically at the end of a task — the user decides when to dismiss them.',
     ].join(' '),
     parameters: { ...SESSION_ARG },
-    output: RAW_OUTPUT,
+    output: toolOutput('close_session'),
     presentCall: present('Close task tab group'),
-    execute: async args => run('close_session', {}, String(args.session), options),
+    execute: async (args, exec) => run('close_session', {}, String(args.session), options, exec.signal),
   })
 
   const upload = defineTool({
@@ -305,20 +423,20 @@ export function webbridgeTools(options: WebBridgeClientOptions = {}) {
     description: [
       'Upload files through a file input on the current page. Pass the @e ref',
       'or CSS selector of the file input and absolute paths of the files to',
-      'upload (they must exist on this machine). Use for attaching documents,',
+      'upload (they must exist inside the calling Agent workspace). Use for attaching documents,',
       'images, or data files the task needs to submit.',
     ].join(' '),
     parameters: {
       ...SESSION_ARG,
       selector: { type: 'string', required: true, description: '@e ref from snapshot or a CSS selector of the file input.' },
-      files: { type: 'array', items: { type: 'string' }, required: true, description: 'Absolute paths of the files to upload.' },
+      files: { type: 'array', items: { type: 'string' }, required: true, description: 'Absolute paths inside the calling Agent workspace.' },
     },
-    output: RAW_OUTPUT,
+    output: toolOutput('upload'),
     presentCall: present('Upload files'),
-    execute: async args => run('upload', {
+    execute: async (args, exec) => run('upload', {
       selector: String(args.selector),
-      files: args.files.map(file => String(file)),
-    }, String(args.session), options),
+      files: await uploadFiles(args.files.map(file => String(file)), exec.agent?.session.header.cwd),
+    }, String(args.session), options, exec.signal),
   })
 
   const saveAsPdf = defineTool({
@@ -339,15 +457,20 @@ export function webbridgeTools(options: WebBridgeClientOptions = {}) {
       print_background: { type: 'boolean', description: 'Print background graphics (default true).' },
       file_name: { type: 'string', description: 'Output file name (without extension).' },
     },
-    output: RAW_OUTPUT,
+    output: toolOutput('save_as_pdf'),
     presentCall: present('Save page as PDF'),
-    execute: async args => run('save_as_pdf', {
-      ...(typeof args.paper_format === 'string' && args.paper_format !== '' ? { paper_format: args.paper_format } : {}),
-      ...(args.landscape === true ? { landscape: true } : {}),
-      ...(typeof args.scale === 'number' ? { scale: args.scale } : {}),
-      ...(args.print_background === false ? { print_background: false } : {}),
-      ...(typeof args.file_name === 'string' && args.file_name !== '' ? { file_name: args.file_name } : {}),
-    }, String(args.session), options),
+    execute: async (args, exec) => {
+      if (typeof args.scale === 'number' && args.scale <= 0) {
+        throw new WebBridgeError('PDF scale must be greater than zero', 'invalid_argument', 'save_as_pdf')
+      }
+      return run('save_as_pdf', {
+        ...(typeof args.paper_format === 'string' && args.paper_format !== '' ? { paper_format: args.paper_format } : {}),
+        ...(args.landscape === true ? { landscape: true } : {}),
+        ...(typeof args.scale === 'number' ? { scale: args.scale } : {}),
+        ...(args.print_background === false ? { print_background: false } : {}),
+        ...(typeof args.file_name === 'string' && args.file_name !== '' ? { file_name: pdfFileName(args.file_name) } : {}),
+      }, String(args.session), options, exec.signal)
+    },
   })
 
   return { navigate, findTab, snapshot, click, fill, evaluate, screenshot, listTabs, network, upload, saveAsPdf, closeTab, closeSession }

@@ -109,7 +109,7 @@ kimi-webbridge status   # 期望看到 "extension_connected": true
 ### 2. 安装 DSH 插件
 
 ```bash
-dsh plugin --profile web add github:titanwings/dsh-better-browser#v0.3.2
+dsh plugin --profile web add github:titanwings/dsh-better-browser#v0.3.3
 ```
 
 重启 `dsh web` 并刷新页面。模型随后即可看到 `webbridge_*` 工具。守护进程未
@@ -152,7 +152,7 @@ navigate → snapshot → click/fill → snapshot → screenshot/network
 | `webbridge_screenshot` | 截取页面或指定元素并返回文件路径 |
 | `webbridge_list_tabs` | 列出当前 session 的标签页 |
 | `webbridge_network` | 启停并检查网络活动 |
-| `webbridge_upload` | 通过文件输入上传本地文件 |
+| `webbridge_upload` | 通过文件输入上传调用 Agent 工作区内的文件 |
 | `webbridge_save_as_pdf` | 将当前页面保存为 PDF |
 | `webbridge_close_tab` | 关闭 session 的当前标签页 |
 | `webbridge_close_session` | 关闭 session 的全部标签页 |
@@ -167,10 +167,15 @@ navigate → snapshot → click/fill → snapshot → screenshot/network
 - **关闭由用户发起。** 只有用户明确要求时才关闭标签页或整个 session。
 - **浏览器动作串行执行。** 所有工具声明 `isConcurrencySafe=false`，避免共享
   标签页发生交错修改。
+- **主机路径限制在授权范围内。** 上传文件必须在调用 Agent 的工作区内；插件会
+  解析规范路径并拒绝符号链接逃逸。截图和 PDF 路径只接受 WebBridge 专用临时目录。
+- **导航只允许 Web Origin。** `navigate` 与 `find_tab` 仅接受绝对 `http`/`https`
+  URL，拒绝本地文件与脚本协议。
 - **本地优先不等于零风险。** Agent 操作的是真实登录会话；发送消息、提交表单、
   发布内容等动作仍应遵守 DSH 的确认与权限策略。
-- **工具输出有界。** 返回值折叠为一行 `summary` 与原始 `detail`，浏览器完整状态
-  不进入模型请求。
+- **模型能看到下一步所需证据。** `snapshot` 无障碍树、标签页、network detail
+  以及截图/PDF 路径会随 `summary` 一起进入工具结果；单次模型可见内容最多
+  32,000 字符，超出时会明确标记截断。
 
 ---
 
@@ -206,7 +211,7 @@ navigate → snapshot → click/fill → snapshot → screenshot/network
 
 ```bash
 dsh plugin --profile web remove @dsh-external/dsh-kimi-browser
-dsh plugin --profile web add github:titanwings/dsh-better-browser#v0.3.2
+dsh plugin --profile web add github:titanwings/dsh-better-browser#v0.3.3
 ```
 
 `@dsh-external/dsh-better-browser` 包身份、`webbridge` 行 id、全部工具名和配置字段

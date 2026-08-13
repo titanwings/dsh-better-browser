@@ -8,12 +8,14 @@
  * `{ok:true, data}` on success and `{ok:false, error:{code,message}}` on
  * failure (extension not connected, unknown action, page errors, ...).
  *
- * This module is transport-only: it knows nothing about DSH, tools, or the
- * model. Every failure path throws a typed {@link WebBridgeError} so callers
- * can surface the daemon's own error code verbatim.
+ * This module is transport-only: it knows nothing about tools or the model.
+ * Every failure path throws a typed DSH {@link WebBridgeError} so the tool
+ * registry can retain the daemon's own error code verbatim.
  *
  * @module @dsh-external/dsh-better-browser
  */
+
+import { HarnessError } from '@deepseek-ai/dsh-llm'
 
 /** Daemon base URL when the plugin config does not override it. */
 export const WEBBRIDGE_DEFAULT_URL = 'http://127.0.0.1:10086'
@@ -46,14 +48,17 @@ export interface WebBridgeClientOptions {
 }
 
 /** A rejected daemon call (transport, HTTP, or daemon-level rejection). */
-export class WebBridgeError extends Error {
+export class WebBridgeError extends HarnessError {
+  readonly action: WebBridgeAction
+
   constructor(
     message: string,
-    readonly code: string,
-    readonly action: WebBridgeAction,
+    code: string,
+    action: WebBridgeAction,
   ) {
-    super(message)
+    super(message, code)
     this.name = 'WebBridgeError'
+    this.action = action
   }
 }
 
@@ -66,7 +71,13 @@ export interface WebBridgeOk {
 /** Validate the resolved client options; throws a loud configuration error. */
 export function validateClientOptions(options: WebBridgeClientOptions): Required<WebBridgeClientOptions> {
   const baseUrl = options.baseUrl ?? WEBBRIDGE_DEFAULT_URL
-  if (!/^https?:\/\//.test(baseUrl)) {
+  let parsed: URL
+  try {
+    parsed = new URL(baseUrl)
+  } catch {
+    throw new Error(`dsh-better-browser: baseUrl must be an http(s) URL, got ${JSON.stringify(baseUrl)}`)
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new Error(`dsh-better-browser: baseUrl must be an http(s) URL, got ${JSON.stringify(baseUrl)}`)
   }
   const timeoutMs = options.timeoutMs ?? WEBBRIDGE_DEFAULT_TIMEOUT_MS
@@ -84,6 +95,7 @@ export function validateClientOptions(options: WebBridgeClientOptions): Required
  * @param args - action-specific arguments.
  * @param session - task/session label grouping this call's tabs.
  * @param options - resolved client options (see {@link validateClientOptions}).
+ * @param callerSignal - caller/turn cancellation fused with the local timeout.
  * @returns The daemon's `data` payload on success.
  */
 export async function webbridgeCommand(
@@ -91,20 +103,36 @@ export async function webbridgeCommand(
   args: Record<string, unknown>,
   session: string,
   options: WebBridgeClientOptions = {},
+  callerSignal?: AbortSignal,
 ): Promise<WebBridgeOk['data']> {
   const { baseUrl, timeoutMs } = validateClientOptions(options)
+  const timeoutSignal = AbortSignal.timeout(timeoutMs)
+  const requestSignal = callerSignal === undefined
+    ? timeoutSignal
+    : AbortSignal.any([callerSignal, timeoutSignal])
   let response: Response
+  let rawBody: string
   try {
     response = await fetch(`${baseUrl}/command`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ action, args, session }),
       // Browser control should not hang forever; the daemon is local.
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: requestSignal,
     })
+    // The timeout/caller signal also owns the response body read. A daemon
+    // that sends headers and then stalls must not escape the same budget.
+    rawBody = await response.text()
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
-    const timedOut = error instanceof Error && error.name === 'TimeoutError'
+    if (callerSignal?.aborted === true) {
+      throw new WebBridgeError(
+        `kimi-webbridge ${action} request was aborted by the caller`,
+        'request_aborted',
+        action,
+      )
+    }
+    const timedOut = timeoutSignal.aborted
     throw new WebBridgeError(
       timedOut
         ? `kimi-webbridge daemon at ${baseUrl} did not answer within ${timeoutMs}ms`
@@ -113,20 +141,45 @@ export async function webbridgeCommand(
       action,
     )
   }
-  if (!response.ok) {
-    throw new WebBridgeError(
-      `kimi-webbridge daemon returned HTTP ${response.status}`,
-      'http_error',
-      action,
-    )
-  }
   let body: { ok?: unknown; data?: unknown; error?: unknown }
   try {
-    body = (await response.json()) as typeof body
+    body = JSON.parse(rawBody) as typeof body
   } catch {
+    if (!response.ok) {
+      throw new WebBridgeError(
+        `kimi-webbridge daemon returned HTTP ${response.status}`,
+        'http_error',
+        action,
+      )
+    }
     throw new WebBridgeError(
       `kimi-webbridge daemon returned a non-JSON body for ${action}`,
       'bad_response',
+      action,
+    )
+  }
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+    throw new WebBridgeError(
+      response.ok
+        ? `kimi-webbridge daemon returned an invalid JSON envelope for ${action}`
+        : `kimi-webbridge daemon returned HTTP ${response.status}`,
+      response.ok ? 'bad_response' : 'http_error',
+      action,
+    )
+  }
+  if (!response.ok) {
+    const error = body.error as { code?: unknown; message?: unknown } | undefined
+    if (error !== null && typeof error === 'object' && !Array.isArray(error)
+      && (typeof error.code === 'string' || typeof error.message === 'string')) {
+      throw new WebBridgeError(
+        typeof error.message === 'string' ? error.message : `daemon rejected ${action}`,
+        typeof error.code === 'string' ? error.code : 'daemon_error',
+        action,
+      )
+    }
+    throw new WebBridgeError(
+      `kimi-webbridge daemon returned HTTP ${response.status}`,
+      'http_error',
       action,
     )
   }
@@ -138,7 +191,7 @@ export async function webbridgeCommand(
       action,
     )
   }
-  if (typeof body.data !== 'object' || body.data === null) {
+  if (typeof body.data !== 'object' || body.data === null || Array.isArray(body.data)) {
     throw new WebBridgeError(
       `kimi-webbridge daemon returned no data payload for ${action}`,
       'bad_response',

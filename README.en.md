@@ -113,7 +113,7 @@ the local daemon.
 ### 2. Install the DSH plugin
 
 ```bash
-dsh plugin --profile web add github:titanwings/dsh-better-browser#v0.3.2
+dsh plugin --profile web add github:titanwings/dsh-better-browser#v0.3.3
 ```
 
 Restart `dsh web` and refresh the page. The model can then see the
@@ -159,7 +159,7 @@ cleans up the user's browser automatically.
 | `webbridge_screenshot` | Capture a page or element and return its path |
 | `webbridge_list_tabs` | List tabs in the current session |
 | `webbridge_network` | Start, stop, and inspect network activity |
-| `webbridge_upload` | Upload local files through a file input |
+| `webbridge_upload` | Upload files from the calling Agent workspace |
 | `webbridge_save_as_pdf` | Save the current page as a PDF |
 | `webbridge_close_tab` | Close the session's current tab |
 | `webbridge_close_session` | Close every tab in the session |
@@ -176,11 +176,19 @@ cleans up the user's browser automatically.
   user request.
 - **Browser actions are serialized.** Every tool declares
   `isConcurrencySafe=false` to prevent interleaved mutations of shared tabs.
+- **Host paths stay scoped.** Uploads must be existing regular files inside the
+  calling Agent workspace after canonical-path resolution (symlink escapes are
+  rejected). Screenshot and PDF paths are accepted only from WebBridge's
+  dedicated temporary directories.
+- **Navigation stays on web origins.** `navigate` and `find_tab` accept only
+  absolute `http`/`https` URLs; local-file and script schemes are rejected.
 - **Local-first does not mean risk-free.** The Agent operates a real signed-in
   session; sending, submitting, or publishing must still follow DSH confirmation
   and permission policies.
-- **Tool output is bounded.** Results fold into a one-line `summary` plus raw
-  `detail`; complete browser state does not enter the model request.
+- **The Agent sees the evidence needed for the next step.** Accessibility
+  snapshots, tabs, network detail, and screenshot/PDF paths accompany the
+  `summary`; model-visible output is capped at 32,000 characters with explicit
+  truncation.
 
 ---
 
@@ -216,7 +224,7 @@ Profiles with the old package must remove it before installing the new version:
 
 ```bash
 dsh plugin --profile web remove @dsh-external/dsh-kimi-browser
-dsh plugin --profile web add github:titanwings/dsh-better-browser#v0.3.2
+dsh plugin --profile web add github:titanwings/dsh-better-browser#v0.3.3
 ```
 
 The `@dsh-external/dsh-better-browser` package identity, `webbridge` row id,

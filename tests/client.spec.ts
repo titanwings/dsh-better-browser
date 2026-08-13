@@ -69,6 +69,21 @@ describe('webbridgeCommand', () => {
     })
   })
 
+  it('preserves a structured daemon rejection carried by a non-2xx response', async () => {
+    await startFakeDaemon()
+    server.removeAllListeners('request')
+    server.on('request', (_req, res) => {
+      res.writeHead(502, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ ok: false, error: { code: 'tool_error', message: 'no extension connected' } }))
+    })
+    await expect(webbridgeCommand('navigate', { url: 'https://example.com' }, 't', { baseUrl })).rejects.toMatchObject({
+      name: 'WebBridgeError',
+      code: 'tool_error',
+      action: 'navigate',
+      message: 'no extension connected',
+    })
+  })
+
   it('throws WebBridgeError when the daemon is unreachable', async () => {
     await expect(webbridgeCommand('snapshot', {}, 't', { baseUrl: 'http://127.0.0.1:1' })).rejects.toMatchObject({
       name: 'WebBridgeError',
@@ -81,6 +96,19 @@ describe('webbridgeCommand', () => {
     server.removeAllListeners('request')
     server.on('request', (_req, res) => { res.writeHead(500); res.end('boom') })
     await expect(webbridgeCommand('click', { selector: '@e1' }, 't', { baseUrl })).rejects.toMatchObject({
+      name: 'WebBridgeError',
+      code: 'http_error',
+    })
+  })
+
+  it('uses http_error for a JSON non-2xx response without a daemon error envelope', async () => {
+    await startFakeDaemon()
+    server.removeAllListeners('request')
+    server.on('request', (_req, res) => {
+      res.writeHead(502, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ message: 'upstream failed' }))
+    })
+    await expect(webbridgeCommand('snapshot', {}, 't', { baseUrl })).rejects.toMatchObject({
       name: 'WebBridgeError',
       code: 'http_error',
     })
@@ -105,6 +133,24 @@ describe('webbridgeCommand', () => {
     })
   })
 
+  it('rejects a malformed success flag as a protocol error', async () => {
+    await startFakeDaemon()
+    respondWith = { ok: 'yes', data: {} } as never
+    await expect(webbridgeCommand('snapshot', {}, 't', { baseUrl })).rejects.toMatchObject({
+      name: 'WebBridgeError',
+      code: 'daemon_error',
+    })
+  })
+
+  it('rejects an array success payload instead of exposing it as a record', async () => {
+    await startFakeDaemon()
+    respondWith = { ok: true, data: [] } as never
+    await expect(webbridgeCommand('snapshot', {}, 't', { baseUrl })).rejects.toMatchObject({
+      name: 'WebBridgeError',
+      code: 'bad_response',
+    })
+  })
+
   it('times out with a typed error when the daemon never answers', async () => {
     server = createServer(() => { /* never respond */ })
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
@@ -115,8 +161,39 @@ describe('webbridgeCommand', () => {
     })
   })
 
+  it('applies the timeout while reading a response body after headers arrive', async () => {
+    server = createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.write('{"ok":true')
+      // Deliberately never finish the JSON body.
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    const slowUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    await expect(webbridgeCommand('snapshot', {}, 't', { baseUrl: slowUrl, timeoutMs: 50 })).rejects.toMatchObject({
+      name: 'WebBridgeError',
+      code: 'daemon_timeout',
+    })
+  })
+
+  it('aborts immediately with the caller signal instead of waiting for the daemon timeout', async () => {
+    server = createServer(() => { /* never respond */ })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    const slowUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    const caller = new AbortController()
+    const started = Date.now()
+    const pending = webbridgeCommand('snapshot', {}, 't', { baseUrl: slowUrl, timeoutMs: 1_000 }, caller.signal)
+    setTimeout(() => caller.abort(new Error('turn cancelled')), 20)
+    await expect(pending).rejects.toMatchObject({
+      name: 'WebBridgeError',
+      code: 'request_aborted',
+      action: 'snapshot',
+    })
+    expect(Date.now() - started).toBeLessThan(500)
+  })
+
   it('rejects a non-http base URL loudly', () => {
     expect(() => validateClientOptions({ baseUrl: 'ftp://localhost:10086' })).toThrow(/baseUrl/)
+    expect(() => validateClientOptions({ baseUrl: 'http://' })).toThrow(/baseUrl/)
   })
 
   it('rejects a non-positive or non-integer timeout loudly', () => {
@@ -127,8 +204,17 @@ describe('webbridgeCommand', () => {
 })
 
 describe.skipIf(process.env.KIMI_WEBBRIDGE_IT !== '1')('real daemon integration', () => {
-  it('pings a navigate round-trip against the real daemon', async () => {
-    const data = await webbridgeCommand('navigate', { url: 'https://example.com', newTab: true }, `it-${Date.now()}`)
-    expect(data).toHaveProperty('success')
+  it('diagnoses an extension-missing daemon or completes a navigate round-trip', async () => {
+    const status = await fetch(`${WEBBRIDGE_DEFAULT_URL}/status`).then(response => response.json()) as { extension_connected?: boolean }
+    const call = webbridgeCommand('navigate', { url: 'https://example.com', newTab: true }, `it-${Date.now()}`)
+    if (status.extension_connected === false) {
+      await expect(call).rejects.toMatchObject({
+        name: 'WebBridgeError',
+        code: 'tool_error',
+        message: 'no extension connected',
+      })
+      return
+    }
+    await expect(call).resolves.toHaveProperty('success')
   }, 60_000)
 })

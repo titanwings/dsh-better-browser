@@ -32,6 +32,13 @@ async function startFakeDaemon(): Promise<void> {
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 }
 
+/** A daemon socket that accepts a request but never writes a response. */
+async function startHangingDaemon(): Promise<void> {
+  server = createServer(() => { /* never respond */ })
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+}
+
 afterEach(async () => {
   lastBody = null
   if (server !== undefined) {
@@ -91,6 +98,73 @@ describe('dsh-better-browser plugin', () => {
       action: 'navigate',
       args: { url: 'https://wired.dev' },
       session: 's',
+    })
+  })
+
+  it('returns snapshot evidence in the real registry model-facing content', async () => {
+    await startFakeDaemon()
+    server.removeAllListeners('request')
+    server.on('request', (_req, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({
+        ok: true,
+        data: { url: 'https://wired.dev', tree: [{ ref: '@e42', role: 'button', name: 'Continue' }] },
+      }))
+    })
+    const { ctx } = await makeHarness({ baseUrl })
+    const result = await ctx.tools.execute({
+      callId: 'snapshot-model-content' as never,
+      name: 'webbridge_snapshot',
+      arguments: { session: 'evidence' },
+      signal: new AbortController().signal,
+    })
+    expect(result.isError).toBe(false)
+    expect(result.content).toHaveLength(1)
+    expect(result.content[0]).toMatchObject({ type: 'text' })
+    expect((result.content[0] as { text: string }).text).toContain('@e42')
+    expect((result.content[0] as { text: string }).text).toContain('Continue')
+  })
+
+  it('cancels an in-flight fetch through the real DSH tool registry signal', async () => {
+    await startHangingDaemon()
+    const { ctx } = await makeHarness({ baseUrl, timeoutMs: 1_000 })
+    const caller = new AbortController()
+    const started = Date.now()
+    const pending = ctx.tools.execute({
+      callId: 'cancel-through-registry' as never,
+      name: 'webbridge_snapshot',
+      arguments: { session: 'cancelled-task' },
+      signal: caller.signal,
+    })
+    setTimeout(() => caller.abort(new Error('turn cancelled')), 20)
+    const result = await pending
+    expect(Date.now() - started).toBeLessThan(500)
+    expect(result).toMatchObject({
+      isError: true,
+      error: { info: { name: 'WebBridgeError', code: 'request_aborted' } },
+    })
+  })
+
+  it('preserves a daemon 502 error code through the real DSH tool registry', async () => {
+    await startFakeDaemon()
+    server.removeAllListeners('request')
+    server.on('request', (_req, res) => {
+      res.writeHead(502, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ ok: false, error: { code: 'tool_error', message: 'no extension connected' } }))
+    })
+    const { ctx } = await makeHarness({ baseUrl })
+    const result = await ctx.tools.execute({
+      callId: 'extension-missing-through-registry' as never,
+      name: 'webbridge_navigate',
+      arguments: { url: 'https://example.com', session: 'diagnostic' },
+      signal: new AbortController().signal,
+    })
+    expect(result).toMatchObject({
+      isError: true,
+      error: {
+        message: 'no extension connected',
+        info: { name: 'WebBridgeError', code: 'tool_error' },
+      },
     })
   })
 

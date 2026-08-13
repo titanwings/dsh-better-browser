@@ -6,7 +6,10 @@
  */
 
 import { createServer } from 'node:http'
+import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises'
 import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { CallId } from '@deepseek-ai/dsh-llm'
 import type { ToolExecutionToken, ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -18,6 +21,7 @@ let server: ReturnType<typeof createServer>
 let baseUrl = ''
 let lastBody: { action: string; args: Record<string, unknown>; session: string } | null = null
 let respondWith: { ok: boolean; data?: Record<string, unknown>; error?: { code: string; message: string } } = { ok: true, data: {} }
+const temporaryRoots: string[] = []
 
 async function startFakeDaemon(): Promise<void> {
   server = createServer((req, res) => {
@@ -40,12 +44,18 @@ afterEach(async () => {
     await new Promise<void>(resolve => server.close(() => { resolve() }))
     server = undefined as unknown as ReturnType<typeof createServer>
   }
+  await Promise.all(temporaryRoots.splice(0).map(root => rm(root, { recursive: true, force: true })))
 })
 
 let callSeq = 0
 
 /** A minimal typed execution context for direct tool-body calls. */
-function execStub(name: string, args: Record<string, unknown> = {}): ToolRunContext {
+function execStub(
+  name: string,
+  args: Record<string, unknown> = {},
+  signal = new AbortController().signal,
+  workspace?: string,
+): ToolRunContext {
   callSeq += 1
   const callId = CallId(`c${callSeq}`)
   return {
@@ -53,14 +63,17 @@ function execStub(name: string, args: Record<string, unknown> = {}): ToolRunCont
     rootCallId: callId,
     name,
     arguments: args,
-    signal: new AbortController().signal,
+    signal,
     token: Symbol() as ToolExecutionToken,
+    ...(workspace === undefined ? {} : {
+      agent: { session: { header: { cwd: workspace } } } as never,
+    }),
     deferContext: () => {},
     concludeTurn: () => {},
   }
 }
 
-/** All eleven tools with the fake daemon wired in. */
+/** All thirteen tools with the fake daemon wired in. */
 function tools() {
   return webbridgeTools({ baseUrl })
 }
@@ -118,6 +131,77 @@ describe('webbridge tools', () => {
         name: 'ToolArgsError',
       })
     }
+  })
+
+  it('maps all thirteen tools to the exact daemon action, args, and session', async () => {
+    await startFakeDaemon()
+    const root = await mkdtemp(join(tmpdir(), 'dsh-better-browser-tools-'))
+    temporaryRoots.push(root)
+    const uploadPath = join(root, 'upload.txt')
+    await writeFile(uploadPath, 'fixture')
+    const cases = [
+      ['navigate', { url: 'https://a.dev', newTab: true, group_title: 'A', session: 's1' }, 'navigate', { url: 'https://a.dev', newTab: true, group_title: 'A' }],
+      ['findTab', { url: 'https://a.dev', active: true, session: 's2' }, 'find_tab', { url: 'https://a.dev', active: true }],
+      ['snapshot', { session: 's3' }, 'snapshot', {}],
+      ['click', { selector: '@e1', session: 's4' }, 'click', { selector: '@e1' }],
+      ['fill', { selector: '@e2', value: 'hello', session: 's5' }, 'fill', { selector: '@e2', value: 'hello' }],
+      ['evaluate', { code: 'document.title', session: 's6' }, 'evaluate', { code: 'document.title' }],
+      ['screenshot', { format: 'jpeg', quality: 75, selector: '@e3', session: 's7' }, 'screenshot', { format: 'jpeg', quality: 75, selector: '@e3' }],
+      ['listTabs', { session: 's8' }, 'list_tabs', {}],
+      ['network', { cmd: 'detail', filter: 'api', requestId: 'r1', session: 's9' }, 'network', { cmd: 'detail', filter: 'api', requestId: 'r1' }],
+      ['upload', { selector: 'input[type=file]', files: [uploadPath], session: 's10' }, 'upload', { selector: 'input[type=file]', files: [uploadPath] }],
+      ['saveAsPdf', { paper_format: 'a4', landscape: true, scale: 0.8, print_background: false, file_name: 'report', session: 's11' }, 'save_as_pdf', { paper_format: 'a4', landscape: true, scale: 0.8, print_background: false, file_name: 'report' }],
+      ['closeTab', { session: 's12' }, 'close_tab', {}],
+      ['closeSession', { session: 's13' }, 'close_session', {}],
+    ] as const
+    for (const [key, args, action, expectedArgs] of cases) {
+      const tool = tools()[key]
+      await tool.execute(args, execStub(
+        tool.name,
+        args,
+        new AbortController().signal,
+        key === 'upload' ? root : undefined,
+      ))
+      expect(lastBody).toEqual({ action, args: expectedArgs, session: args.session })
+    }
+  })
+
+  it('keeps different task sessions distinct and rejects a blank session', async () => {
+    await startFakeDaemon()
+    await tools().snapshot.execute({ session: 'task-a' }, execStub('webbridge_snapshot'))
+    expect(lastBody?.session).toBe('task-a')
+    await tools().snapshot.execute({ session: 'task-b' }, execStub('webbridge_snapshot'))
+    expect(lastBody?.session).toBe('task-b')
+    await expect(tools().snapshot.execute({ session: '   ' }, execStub('webbridge_snapshot'))).rejects.toMatchObject({
+      name: 'WebBridgeError',
+      code: 'invalid_argument',
+    })
+  })
+
+  it('forwards ToolRunContext cancellation to the in-flight daemon request', async () => {
+    server = createServer(() => { /* never respond */ })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    const caller = new AbortController()
+    const started = Date.now()
+    const pending = tools().snapshot.execute(
+      { session: 'cancelled-task' },
+      execStub('webbridge_snapshot', {}, caller.signal),
+    )
+    setTimeout(() => caller.abort(new Error('turn cancelled')), 20)
+    await expect(pending).rejects.toMatchObject({ name: 'WebBridgeError', code: 'request_aborted' })
+    expect(Date.now() - started).toBeLessThan(500)
+  })
+
+  it('rejects browser-local and script URL schemes before contacting the daemon', async () => {
+    await startFakeDaemon()
+    for (const url of ['file:///etc/passwd', 'javascript:alert(1)']) {
+      await expect(tools().navigate.execute({ url, session: 's' }, execStub('webbridge_navigate'))).rejects.toMatchObject({
+        name: 'WebBridgeError',
+        code: 'invalid_argument',
+      })
+    }
+    expect(lastBody).toBeNull()
   })
 
   it('navigate forwards url/newTab/group_title and session', async () => {
@@ -185,16 +269,31 @@ describe('webbridge tools', () => {
 
   it('screenshot forwards format/quality/selector and omits absent ones', async () => {
     await startFakeDaemon()
-    respondWith = { ok: true, data: { success: true, path: '/tmp/shot.png', format: 'png' } }
+    respondWith = { ok: true, data: { success: true, path: '/tmp/kimi-webbridge-screenshots/shot.png', format: 'png' } }
     const value = (await tools().screenshot.execute(
       { format: 'jpeg', quality: 60, selector: '@e3', session: 's' },
       execStub('webbridge_screenshot'),
     )) as WebBridgeToolResult
     expect(value.ok).toBe(true)
     expect(lastBody?.args).toEqual({ format: 'jpeg', quality: 60, selector: '@e3' })
-    respondWith = { ok: true, data: { success: true, path: '/tmp/shot.png' } }
+    respondWith = { ok: true, data: { success: true, path: '/tmp/kimi-webbridge-screenshots/shot.png' } }
     await tools().screenshot.execute({ session: 's' }, execStub('webbridge_screenshot'))
     expect(lastBody?.args).toEqual({})
+  })
+
+  it('rejects unsupported screenshot formats and out-of-range JPEG quality', async () => {
+    await startFakeDaemon()
+    await expect(tools().screenshot.execute(
+      { format: 'gif', session: 's' },
+      execStub('webbridge_screenshot'),
+    )).rejects.toMatchObject({ name: 'ToolArgsError' })
+    for (const quality of [-1, 101]) {
+      await expect(tools().screenshot.execute(
+        { format: 'jpeg', quality, session: 's' },
+        execStub('webbridge_screenshot'),
+      )).rejects.toMatchObject({ name: 'WebBridgeError', code: 'invalid_argument' })
+    }
+    expect(lastBody).toBeNull()
   })
 
   it('list_tabs forwards only the session', async () => {
@@ -231,19 +330,52 @@ describe('webbridge tools', () => {
 
   it('upload forwards the selector and file paths', async () => {
     await startFakeDaemon()
+    const root = await mkdtemp(join(tmpdir(), 'dsh-better-browser-upload-'))
+    temporaryRoots.push(root)
+    const first = join(root, 'a.pdf')
+    const second = join(root, 'b.png')
+    await Promise.all([writeFile(first, 'a'), writeFile(second, 'b')])
     respondWith = { ok: true, data: { success: true, fileCount: 2 } }
     const value = (await tools().upload.execute(
-      { selector: 'input[type=file]', files: ['/tmp/a.pdf', '/tmp/b.png'], session: 's' },
-      execStub('webbridge_upload'),
+      { selector: 'input[type=file]', files: [first, second], session: 's' },
+      execStub('webbridge_upload', {}, new AbortController().signal, root),
     )) as WebBridgeToolResult
     expect(value.ok).toBe(true)
-    expect(lastBody?.args).toEqual({ selector: 'input[type=file]', files: ['/tmp/a.pdf', '/tmp/b.png'] })
+    expect(lastBody?.args).toEqual({ selector: 'input[type=file]', files: [first, second] })
   })
 
   it('upload rejects a missing files array', async () => {
     await expect(
       tools().upload.execute({ selector: 'input[type=file]', session: 's' }, execStub('webbridge_upload')),
     ).rejects.toMatchObject({ name: 'ToolArgsError' })
+  })
+
+  it('upload rejects empty, relative, missing, and directory paths before contacting the daemon', async () => {
+    await startFakeDaemon()
+    const root = await mkdtemp(join(tmpdir(), 'dsh-better-browser-upload-invalid-'))
+    const outsideRoot = await mkdtemp(join(tmpdir(), 'dsh-better-browser-upload-outside-'))
+    temporaryRoots.push(root)
+    temporaryRoots.push(outsideRoot)
+    const directory = join(root, 'directory')
+    const inside = join(root, 'inside.txt')
+    const outside = join(outsideRoot, 'outside.txt')
+    const escapedLink = join(root, 'escaped-link.txt')
+    await mkdir(directory)
+    await writeFile(inside, 'inside')
+    await writeFile(outside, 'outside')
+    await symlink(outside, escapedLink)
+    const cases = [[], ['relative.txt'], [join(root, 'missing.txt')], [directory], [outside], [escapedLink]]
+    for (const files of cases) {
+      await expect(tools().upload.execute(
+        { selector: 'input[type=file]', files, session: 's' },
+        execStub('webbridge_upload', {}, new AbortController().signal, root),
+      )).rejects.toMatchObject({ name: 'WebBridgeError', code: 'invalid_argument' })
+    }
+    await expect(tools().upload.execute(
+      { selector: 'input[type=file]', files: [inside], session: 's' },
+      execStub('webbridge_upload'),
+    )).rejects.toMatchObject({ name: 'WebBridgeError', code: 'invalid_argument' })
+    expect(lastBody).toBeNull()
   })
 
   it('save_as_pdf forwards optional print options and omits absent ones', async () => {
@@ -258,6 +390,40 @@ describe('webbridge tools', () => {
     respondWith = { ok: true, data: { success: true, path: '/tmp/kimi-webbridge-pdfs/page.pdf' } }
     await tools().saveAsPdf.execute({ session: 's' }, execStub('webbridge_save_as_pdf'))
     expect(lastBody?.args).toEqual({})
+  })
+
+  it('rejects unsafe PDF file names before contacting the daemon', async () => {
+    await startFakeDaemon()
+    for (const file_name of ['../report', 'nested/report', 'nested\\report', '..', 'report\nname']) {
+      await expect(tools().saveAsPdf.execute(
+        { file_name, session: 's' },
+        execStub('webbridge_save_as_pdf'),
+      )).rejects.toMatchObject({ name: 'WebBridgeError', code: 'invalid_argument' })
+    }
+    await expect(tools().saveAsPdf.execute(
+      { scale: 0, session: 's' },
+      execStub('webbridge_save_as_pdf'),
+    )).rejects.toMatchObject({ name: 'WebBridgeError', code: 'invalid_argument' })
+    expect(lastBody).toBeNull()
+  })
+
+  it('rejects screenshot and PDF output paths outside dedicated daemon temp roots', async () => {
+    await startFakeDaemon()
+    respondWith = { ok: true, data: { success: true, path: '../shot.png' } }
+    await expect(tools().screenshot.execute({ session: 's' }, execStub('webbridge_screenshot'))).rejects.toMatchObject({
+      name: 'WebBridgeError',
+      code: 'bad_response',
+    })
+    respondWith = { ok: true, data: { success: true, path: 'report.pdf' } }
+    await expect(tools().saveAsPdf.execute({ session: 's' }, execStub('webbridge_save_as_pdf'))).rejects.toMatchObject({
+      name: 'WebBridgeError',
+      code: 'bad_response',
+    })
+    respondWith = { ok: true, data: { success: true, path: '/etc/passwd' } }
+    await expect(tools().screenshot.execute({ session: 's' }, execStub('webbridge_screenshot'))).rejects.toMatchObject({
+      name: 'WebBridgeError',
+      code: 'bad_response',
+    })
   })
 
   it('daemon rejections surface as WebBridgeError with the daemon code', async () => {
@@ -278,7 +444,7 @@ describe('webbridge tools', () => {
     expect(long.summary.endsWith('…')).toBe(true)
   })
 
-  it('presentCall yields a generic card and render yields the summary text', async () => {
+  it('presentCall yields a generic card and render exposes canonical detail to the model', async () => {
     await startFakeDaemon()
     respondWith = { ok: true, data: { success: true } }
     const tool = tools().navigate
@@ -288,7 +454,34 @@ describe('webbridge tools', () => {
     // The render value parameter is inferred from the output schema; the
     // structurally identical domain type satisfies it at runtime.
     const blocks = tool.output.render({ url: 'https://a.dev', session: 's' }, value as never)
-    expect(blocks).toEqual([{ type: 'text', text: value.summary }])
+    expect(blocks).toHaveLength(1)
+    expect(blocks[0]).toMatchObject({ type: 'text' })
+    expect((blocks[0] as { text: string }).text).toContain(value.summary)
+    expect((blocks[0] as { text: string }).text).toContain('"success": true')
+  })
+
+  it('keeps critical browser evidence model-visible and bounds oversized payloads', () => {
+    const cases = [
+      [tools().snapshot, { tree: [{ ref: '@e7', role: 'button', name: 'Continue' }] }, '@e7'],
+      [tools().listTabs, { tabs: [{ tabId: 9, url: 'https://a.dev' }] }, 'https://a.dev'],
+      [tools().network, { requestId: 'req-7', responseBody: '{"ok":true}' }, 'req-7'],
+      [tools().evaluate, { type: 'string', value: 'evaluated-value' }, 'evaluated-value'],
+      [tools().screenshot, { path: '/tmp/kimi-webbridge-screenshots/shot.png' }, 'shot.png'],
+      [tools().saveAsPdf, { path: '/tmp/kimi-webbridge-pdfs/report.pdf' }, 'report.pdf'],
+    ] as const
+    for (const [tool, detail, expected] of cases) {
+      const blocks = tool.output.render({}, { ok: true, summary: 'done', detail } as never)
+      expect((blocks[0] as { text: string }).text).toContain(expected)
+    }
+
+    const oversized = tools().snapshot.output.render({}, {
+      ok: true,
+      summary: 'large snapshot',
+      detail: { tree: 'x'.repeat(100_000) },
+    } as never)
+    const text = (oversized[0] as { text: string }).text
+    expect(text.length).toBeLessThan(33_000)
+    expect(text).toContain('truncated')
   })
 
   it('uses the configured baseUrl for every call', async () => {
