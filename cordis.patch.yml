@@ -1,4 +1,4 @@
-# The dsh-kimi-browser bundle patch: registers the Kimi WebBridge host plugin
+# The dsh-better-browser bundle patch: registers the Kimi WebBridge host plugin
 # into the profile.
 #
 # The row id `webbridge` deliberately matches the row the official
@@ -15,4 +15,4 @@
     # plugin surfaces the local kimi-webbridge daemon (installed separately,
     # see README) as webbridge_* model tools.
     - id: webbridge
-      name: '@dsh-external/dsh-kimi-browser'
+      name: '@dsh-external/dsh-better-browser'

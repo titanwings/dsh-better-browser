@@ -47,8 +47,10 @@ let callSeq = 0
 /** A minimal typed execution context for direct tool-body calls. */
 function execStub(name: string, args: Record<string, unknown> = {}): ToolRunContext {
   callSeq += 1
+  const callId = CallId(`c${callSeq}`)
   return {
-    callId: CallId(`c${callSeq}`),
+    callId,
+    rootCallId: callId,
     name,
     arguments: args,
     signal: new AbortController().signal,

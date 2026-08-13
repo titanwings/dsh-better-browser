@@ -1,5 +1,5 @@
 /**
- * Plugin-level tests: mounting `dsh-kimi-browser` on a real Cordis context with
+ * Plugin-level tests: mounting `dsh-better-browser` on a real Cordis context with
  * the real dsh-tools registry — registration, HMR-safe disposal, config
  * wiring, and loud misconfiguration. The daemon itself stays mocked.
  */
@@ -52,9 +52,9 @@ async function makeHarness(config: Record<string, unknown> = {}) {
   return { ctx, fiber }
 }
 
-describe('dsh-kimi-browser plugin', () => {
+describe('dsh-better-browser plugin', () => {
   it('declares the canonical plugin identity and inject list', () => {
-    expect(name).toBe('dsh-kimi-browser')
+    expect(name).toBe('dsh-better-browser')
     expect(apply).toBeTypeOf('function')
   })
 

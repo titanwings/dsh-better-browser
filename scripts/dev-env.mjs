@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Prepare the local dev environment for @dsh-external/dsh-webbridge.
+ * Prepare the local dev environment for @dsh-external/dsh-better-browser.
  *
  * The DSH official packages (@deepseek-ai/dsh-*, cordis) are not published to
  * the public npm registry, so this plugin cannot `pnpm install` them. Dev and

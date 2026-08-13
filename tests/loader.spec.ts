@@ -44,7 +44,7 @@ afterEach(async () => {
 })
 
 describe.skipIf(!existsSync(BUILT_PLUGIN) || !existsSync(DSH_CHECKOUT))(
-  'dsh-kimi-browser built bundle through the real Loader',
+  'dsh-better-browser built bundle through the real Loader',
   () => {
     it('boots from cordis.yml, registers every tool, and serves a browser action', async () => {
       // Mock daemon the composed plugin talks to.
@@ -62,7 +62,7 @@ describe.skipIf(!existsSync(BUILT_PLUGIN) || !existsSync(DSH_CHECKOUT))(
       const daemonUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 
       try {
-        root = await mkdtemp(join(tmpdir(), 'dsh-kimi-browser-loader-'))
+        root = await mkdtemp(join(tmpdir(), 'dsh-better-browser-loader-'))
         await writeFile(join(root, 'cordis.yml'), [
           '- id: timer',
           "  name: '@cordisjs/plugin-timer'",
@@ -71,14 +71,14 @@ describe.skipIf(!existsSync(BUILT_PLUGIN) || !existsSync(DSH_CHECKOUT))(
           '- id: tools',
           "  name: '@deepseek-ai/dsh-tools'",
           '- id: webbridge',
-          "  name: '@dsh-external/dsh-webbridge'",
+          "  name: '@dsh-external/dsh-better-browser'",
           '  config:',
           `    baseUrl: ${daemonUrl}`,
           '',
         ].join('\n'))
 
         const built = new Map<string, string>([
-          ['@dsh-external/dsh-webbridge', BUILT_PLUGIN],
+          ['@dsh-external/dsh-better-browser', BUILT_PLUGIN],
           ['@deepseek-ai/dsh-tools', join(DSH_CHECKOUT, 'packages/core/tools/lib/index.js')],
           ['@deepseek-ai/dsh-system-prompt', join(DSH_CHECKOUT, 'packages/core/system-prompt/lib/index.js')],
           ['@cordisjs/plugin-timer', join(DSH_CHECKOUT, 'vendor/timer/lib/types/index.js')],

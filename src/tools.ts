@@ -12,7 +12,7 @@
  * options: no DSH service is required to build or execute them, which keeps
  * this module unit-testable without a running harness.
  *
- * @module @dsh-external/dsh-kimi-browser
+ * @module @dsh-external/dsh-better-browser
  */
 
 import { defineTool } from '@deepseek-ai/dsh-tools'

@@ -1,5 +1,5 @@
 /**
- * Vitest configuration for @dsh-external/dsh-webbridge.
+ * Vitest configuration for @dsh-external/dsh-better-browser.
  *
  * The DSH official packages are not on the public npm registry; tests resolve
  * every `@deepseek-ai/*` and `cordis` import to a DSH source checkout through

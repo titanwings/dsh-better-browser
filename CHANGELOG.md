@@ -1,7 +1,19 @@
 # Changelog
 
-All notable changes to `@dsh-external/dsh-kimi-browser` are documented here.
+All notable changes to `@dsh-external/dsh-better-browser` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [0.3.0] - 2026-08-13
+
+### Changed
+
+- Renamed the product, repository, package, and plugin identity from
+  `dsh-kimi-browser` to `dsh-better-browser`.
+- Kept the `webbridge` composition row, all `webbridge_*` tool names, daemon
+  protocol, and configuration fields stable so the plugin remains a drop-in
+  override for the official built-in WebBridge row.
+- Documented the one-time profile migration from
+  `@dsh-external/dsh-kimi-browser` to `@dsh-external/dsh-better-browser`.
 
 ## [0.2.1] - 2026-08-11
 

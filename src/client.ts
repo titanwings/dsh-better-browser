@@ -12,7 +12,7 @@
  * model. Every failure path throws a typed {@link WebBridgeError} so callers
  * can surface the daemon's own error code verbatim.
  *
- * @module @dsh-external/dsh-kimi-browser
+ * @module @dsh-external/dsh-better-browser
  */
 
 /** Daemon base URL when the plugin config does not override it. */
@@ -67,11 +67,11 @@ export interface WebBridgeOk {
 export function validateClientOptions(options: WebBridgeClientOptions): Required<WebBridgeClientOptions> {
   const baseUrl = options.baseUrl ?? WEBBRIDGE_DEFAULT_URL
   if (!/^https?:\/\//.test(baseUrl)) {
-    throw new Error(`dsh-kimi-browser: baseUrl must be an http(s) URL, got ${JSON.stringify(baseUrl)}`)
+    throw new Error(`dsh-better-browser: baseUrl must be an http(s) URL, got ${JSON.stringify(baseUrl)}`)
   }
   const timeoutMs = options.timeoutMs ?? WEBBRIDGE_DEFAULT_TIMEOUT_MS
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1) {
-    throw new Error(`dsh-kimi-browser: timeoutMs must be a positive integer, got ${JSON.stringify(timeoutMs)}`)
+    throw new Error(`dsh-better-browser: timeoutMs must be a positive integer, got ${JSON.stringify(timeoutMs)}`)
   }
   return { baseUrl, timeoutMs }
 }

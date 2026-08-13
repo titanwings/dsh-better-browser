@@ -1,5 +1,5 @@
 /**
- * dsh-kimi-browser host plugin: registers the Kimi WebBridge model tools
+ * dsh-better-browser host plugin: registers the Kimi WebBridge model tools
  * (browser control through the local kimi-webbridge daemon).
  *
  * The daemon is installed independently (`curl -fsSL
@@ -15,7 +15,7 @@
  * the `webbridge` id so installing it overrides the official built-in bundle
  * of the same row instead of colliding with it.
  *
- * @module @dsh-external/dsh-kimi-browser
+ * @module @dsh-external/dsh-better-browser
  */
 
 import type { Context } from 'cordis'
@@ -26,7 +26,7 @@ import type { WebBridgeClientOptions } from './client.ts'
 import { webbridgeTools } from './tools.ts'
 
 /** Stable plugin name used by loader diagnostics. */
-export const name = 'dsh-kimi-browser'
+export const name = 'dsh-better-browser'
 
 /** Services required by the plugin. */
 export const inject = ['tools']
@@ -60,7 +60,7 @@ export function apply(ctx: Context, config: Config): void {
   for (const tool of Object.values(tools)) {
     ctx.effect(
       () => ctx.tools.register(tool),
-      `dsh-kimi-browser: register ${tool.name}`,
+      `dsh-better-browser: register ${tool.name}`,
     )
   }
 }

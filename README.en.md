@@ -1,4 +1,4 @@
-# dsh-kimi-browser
+# dsh-better-browser
 
 > A DeepSeek Harness (DSH) host plugin that lets the model drive your **REAL
 > browser** through Kimi WebBridge — navigate, snapshot, click, fill,
@@ -8,7 +8,7 @@
 
 ## What is this
 
-`dsh-kimi-browser` is a host plugin for [DeepSeek Harness](https://github.com/deepseek-ai)
+`dsh-better-browser` is a host plugin for [DeepSeek Harness](https://github.com/deepseek-ai)
 (DSH). It bridges Kimi WebBridge's local daemon into thirteen `webbridge_*` model
 tools, so the model can operate **the user's own browser** — logins, cookies,
 and already-open tabs included — instead of a headless one. Browser state stays
@@ -21,7 +21,7 @@ capability into model-facing tools on the DSH side.
 ## How it works
 
 ```
-model ── webbridge_* tools ──▶ dsh-kimi-browser plugin
+model ── webbridge_* tools ──▶ dsh-better-browser plugin
                                    │ POST /command
                                    ▼
                          kimi-webbridge daemon (127.0.0.1:10086)
@@ -73,7 +73,7 @@ error that tells you to run `~/.kimi-webbridge/bin/kimi-webbridge start`.
 
 ```bash
 # Add to the official web profile (pin to a tag/commit for stability):
-dsh plugin --profile web add github:dsh-external/dsh-kimi-browser#v0.2.1
+dsh plugin --profile web add github:dsh-external/dsh-better-browser#v0.3.0
 ```
 
 This package declares `dsh.bundle`, so `dsh plugin add` appends it as a
@@ -87,10 +87,26 @@ become available to the model.
 DSH's official `dsh-web-app` bundle ships a built-in plugin of the same
 nature (`@deepseek-ai/dsh-webbridge`, row id `webbridge`). This repository is
 the independent open-source edition, distributed as
-`@dsh-external/dsh-kimi-browser`: installing it **overrides the built-in by the
+`@dsh-external/dsh-better-browser`: installing it **overrides the built-in by the
 same row id** and uses this package's code; without it, the built-in applies.
 The tools behave identically — same protocol layer — the difference is only
 who maintains the package.
+
+### Upgrading from the old name
+
+GitHub redirects the old repository URL, but the package identity in
+`package.json` and the DSH profile dependency name changed with the product.
+Profiles that already contain
+`@dsh-external/dsh-kimi-browser` must remove the old package before adding the
+new one, so both bundles are not retained at once:
+
+```bash
+dsh plugin --profile web remove @dsh-external/dsh-kimi-browser
+dsh plugin --profile web add github:dsh-external/dsh-better-browser#v0.3.0
+```
+
+The `webbridge` row id, all `webbridge_*` tool names, and the existing config
+fields are unchanged; tool calls and config overlays require no migration.
 
 ## Model experience
 

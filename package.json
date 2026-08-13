@@ -1,7 +1,7 @@
 {
-  "name": "@dsh-external/dsh-kimi-browser",
-  "version": "0.2.0",
-  "description": "Kimi WebBridge host plugin for DeepSeek Harness: model tools that drive the user's REAL browser (navigate, snapshot, click, fill, evaluate, screenshot, network inspection, tab management) through the local kimi-webbridge daemon",
+  "name": "@dsh-external/dsh-better-browser",
+  "version": "0.3.0",
+  "description": "Better Browser for DeepSeek Harness: drive the user's real browser through Kimi WebBridge with navigation, snapshots, interaction, screenshots, network inspection, and tab management",
   "type": "module",
   "main": "./lib/index.js",
   "types": "./lib/types/index.d.ts",
@@ -22,12 +22,12 @@
   "license": "BSD-3-Clause",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/dsh-external/dsh-kimi-browser.git"
+    "url": "git+https://github.com/dsh-external/dsh-better-browser.git"
   },
   "bugs": {
-    "url": "https://github.com/dsh-external/dsh-kimi-browser/issues"
+    "url": "https://github.com/dsh-external/dsh-better-browser/issues"
   },
-  "homepage": "https://github.com/dsh-external/dsh-kimi-browser#readme",
+  "homepage": "https://github.com/dsh-external/dsh-better-browser#readme",
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
