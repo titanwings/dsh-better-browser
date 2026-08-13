@@ -96,15 +96,21 @@ Agent 可以截图、检查网络活动、上传文件并保存 PDF，不必把�
 ### 1. 安装 Kimi WebBridge
 
 Kimi WebBridge 是月之暗面的独立产品，本仓库不包含它的守护进程或浏览器扩展。
-请先参考 Kimi 官方[功能页](https://www.kimi.com/zh-cn/features/webbridge)与
-[帮助中心](https://www.kimi.com/zh-cn/help/kimi-webbridge/kimi-webbridge-introduction)：
+请先参考 Kimi 官方[产品页](https://www.kimi.com/zh-hans/products/kimi-webbridge)与
+[帮助中心](https://www.kimi.com/help/kimi-webbridge)：
 
 ```bash
 curl -fsSL https://cdn.kimi.com/webbridge/install.sh | bash
 kimi-webbridge status   # 期望看到 "extension_connected": true
 ```
 
-同时需要在浏览器中安装 **Kimi WebBridge** 扩展并连接本地守护进程。
+同时需要从官方商店安装 **Kimi WebBridge** 扩展：
+
+- [Google Chrome](https://chromewebstore.google.com/detail/kimi-webbridge/fldmhceldgbpfpkbgopacenieobmligc)
+- [Microsoft Edge](https://microsoftedge.microsoft.com/addons/detail/kimi-webbridge/bnlffdbcfnanfbknnlaflhlhkocccckg)
+
+安装并启用扩展后保持浏览器运行，再执行 `kimi-webbridge status`。只有
+`"extension_connected": true` 才表示浏览器、守护进程和本插件的完整链路已就绪。
 
 ### 2. 安装 DSH 插件
 

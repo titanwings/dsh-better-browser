@@ -99,16 +99,22 @@ The Cordis bundle registers the stable `webbridge` row and thirteen
 
 Kimi WebBridge is an independent Moonshot AI product. This repository does not
 contain its daemon or browser extension. Follow Kimi's official
-[feature page](https://www.kimi.com/features/webbridge) and
-[help center](https://www.kimi.com/help/kimi-webbridge/kimi-webbridge-introduction):
+[product page](https://www.kimi.com/products/kimi-webbridge) and
+[help center](https://www.kimi.com/help/kimi-webbridge):
 
 ```bash
 curl -fsSL https://cdn.kimi.com/webbridge/install.sh | bash
 kimi-webbridge status   # expect "extension_connected": true
 ```
 
-You must also install the **Kimi WebBridge** browser extension and connect it to
-the local daemon.
+Install the **Kimi WebBridge** extension from an official store:
+
+- [Google Chrome](https://chromewebstore.google.com/detail/kimi-webbridge/fldmhceldgbpfpkbgopacenieobmligc)
+- [Microsoft Edge](https://microsoftedge.microsoft.com/addons/detail/kimi-webbridge/bnlffdbcfnanfbknnlaflhlhkocccckg)
+
+Keep that browser running after enabling the extension, then run
+`kimi-webbridge status` again. The complete browser–daemon–plugin path is ready
+only when it reports `"extension_connected": true`.
 
 ### 2. Install the DSH plugin
 
